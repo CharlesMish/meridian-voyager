@@ -1,24 +1,43 @@
-# Meridian · Kept flight exports
+# Meridian Voyager
 
-Open Meridian.html in a desktop browser with WebGL 2 and enable audio by launching. Choose Slingshot Cascade, fly past the first bodies, then select **Finish & keep**. This ends the run where you pressed the button. If the rocket crashes or drifts away, let the final notes ring, then choose **Keep this flight** on the end card.
+Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
-**Watch kept flight** opens an overhead chart. It traces the sampled rocket and planets while playing the mix captured from the game, including your thruster gestures. Pause and play it again, or close the chart to return to the layout. A new run only replaces your kept take when you use the explicitly labeled replacement button.
+## First flight
 
-This prototype keeps one take of up to ten minutes in this browser. Use the same browser and address to return to it. An unavailable audio recorder gives a visual replay, and blocked storage leaves the take available for the current visit. For a stable local address, run `python3 -m http.server 8000` in this folder and open http://localhost:8000/Meridian.html.
+Choose **Slingshot Cascade** and press **Launch**. Hold A/D or the left/right arrow keys to steer. Touch screens have Left and Right controls. Press C or the camera button to cycle the view. **Guides** brightens the colored rings that play notes. The broken rim shows where you can hit the planet.
 
-## Export and edit
+Press **B** or tap **Boost** for one half-second forward burn. In empty space it adds 5% to your speed. To earn the next burn, cross into a planet’s innermost musical ring and make it back out. The projected path accounts for a burn as it happens.
 
-In Watch kept flight, choose **Download WAV** for a 48 kHz, 16-bit PCM file decoded from the captured game mix. The recording keeps its channels and level. **Download replay** makes an independent HTML file with the recorded audio, timed route and an offline player. A visual-only take can still export its route. If the browser cannot decode the original recording to WAV, the player offers the original audio file.
+For an easier way to hear what steering does, choose **Long Tide** and coast. Fly it again and hold right for roughly a third of a second at the two-second mark. The bass enters about seven seconds earlier. The [flight comparisons](docs/flight-comparisons.md) include survival times, scheduled musical cues and reproducible controls for all five maps.
 
-The upgraded game reads the same saved slot as the previous build. Open it at the same address in the browser/profile you used for the old take. On a local-file setup, keeping the exact original filename and folder is the most reliable option. Export the existing take before replacing it with another.
+## Sound and map editing
 
-In Plot, selecting a planet reveals a compact Edit button on the left. Open it for the controls. **Move right/left** swaps sides, and **Hide controls** keeps the planet selected while you inspect its course.
+**Voyage · cinematic** opens Four Poles, Slingshot Cascade and Long Tide. It gives those maps slower, sustained voices whose harmonics change as you approach. On Cascade, a high E carries across four chords while the rings play the pitches of your route. Choose **Planet voices** under **Voices** to compare the original mix on the same map.
 
-## Rebuild from source
+In **Plot**, drag a planet or the launch arrow. Select a planet and open **Edit** to change its type, mass and motion. Ellipses have independent horizontal and depth radii. Drift moves back and forth on a line with an adjustable reach and heading. You can also use a figure eight or keep a planet stationary. Move the controls to either side or hide them to inspect the route.
 
-The included HTML is self-contained. For edits, use Node 24, run `npm ci`, then `npm run build` from this folder. The source is derived from Charlie's polished Grok workspace with Claude's Meridian mix revision. The static entry loads the orbit stage and its bundled synth locally.
+## Keep a flight
 
-- `src/game/flight-take.ts` captures the trajectory and mix and handles local storage.
-- `src/components/FlightReplay.tsx` and `src/game/replay.css` provide the overhead playback view.
-- `src/game/world.ts` and `src/components/orbit-stage.tsx` integrate capture and the keep/replace controls.
-- `src/vendor/meridian-orbit-kit.js` contains the supplied synth and physics with a tap on the final audio output. The original Meridian engine in the kit comes from CharlesMish/meridian at 0267c09.
+**Finish & keep** ends and saves the current run. After a crash or departure you can also choose **Keep this flight**. **Watch kept flight** draws the ship and the moving planets on an overhead chart and plays the mix captured during the run.
+
+The browser stores one flight of up to ten minutes. A new run replaces it only when you choose the replacement action. **Download WAV** exports the captured mix as 48 kHz, 16-bit PCM. **Download replay** makes an independent HTML player with the route and audio. Browsers without recording support can keep a visual replay. If WAV decoding fails, the player offers the original recording.
+
+Return to the same browser profile and address to find the kept flight. Voyager uses the original Kept Flight storage slot. If you ran an older build directly from a file, keep its original filename and folder, or export the saved flight from that copy.
+
+## Build and run
+
+Use Node 24 and npm. The local preview also uses Python 3.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open <http://localhost:8000> in a browser with WebGL 2. Launching enables audio. To generate the hosted and offline editions, run `npm run build`. Serve `dist/` as a static site, or open the self-contained `Meridian.html` directly. Both contain the sky and planet textures. The repository includes a Wrangler configuration for serving `dist/` as static assets.
+
+```sh
+npm test
+node scripts/compare-maps.mjs
+```
+
+The flight and synth code grew out of Charlie’s Grok project and Claude’s mix revision. The original Meridian instrument in the supplied orbit kit comes from [CharlesMish/meridian](https://github.com/CharlesMish/meridian/tree/0267c09). The [Kept Flight baseline](https://github.com/CharlesMish/meridian-voyager/tree/4b842f23fa30a09086903789917909ad7c5e60c0) preserves the earlier game and exports.

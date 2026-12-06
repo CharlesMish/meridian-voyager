@@ -12,6 +12,9 @@ var G = 1e4;
 var SOFTENING = 4;
 var STEP = 1 / 240;
 var THRUST = 24;
+// One forward burn over half a second. With no gravity this adds 5% to flight speed.
+const BURN_STEPS = Math.round(0.5 / STEP);
+const BURN_GAIN = 1.05 ** (1 / BURN_STEPS);
 var RING_DEBOUNCE = 0.12;
 var PLANET_TYPES = {
   giant: { name: "Chord Giant", mass: 2.2, radius: 9, rings: [2.2, 3.4, 4.8], color: "#F2A65A" },
@@ -27,6 +30,11 @@ function pathPosition(path, t) {
   const cx = path.cx ?? 0, cz = path.cz ?? 0;
   if (!path.kind || path.kind === "fixed" || !path.period) return { x: cx, z: cz };
   const th = rad(path.phase || 0) + TAU * t / path.period;
+  if (path.kind === "drift") {
+    // A smooth pass between two endpoints. Bearing is measured from +X toward +Z.
+    const offset = path.rx * Math.sin(th), bearing = rad(path.bearing ?? 0);
+    return { x: cx + offset * Math.cos(bearing), z: cz + offset * Math.sin(bearing) };
+  }
   if (path.kind === "eight") return { x: cx + path.rx * Math.sin(th), z: cz + path.rz * Math.sin(th) * Math.cos(th) };
   return { x: cx + path.rx * Math.cos(th), z: cz + (path.rz ?? path.rx) * Math.sin(th) };
 }
@@ -75,11 +83,17 @@ var Flight = class _Flight {
     accel(planets, this.pos, x, z, this.a);
     this.thrust = 0;
     this.done = null;
+    this.boostReady = true;
+    this.burnSteps = 0;
+    this.closePass = planets.map(() => false);
   }
   clone() {
     const f = new _Flight(this.planets, this.x, this.z, this.vx, this.vz, this.t);
     f.lastRing = this.lastRing.map((r) => r.slice());
     f.thrust = 0;
+    f.boostReady = this.boostReady;
+    f.burnSteps = this.burnSteps;
+    f.closePass = this.closePass.slice();
     return f;
   }
   // Velocity Verlet in a field that moves with time.
@@ -107,6 +121,11 @@ var Flight = class _Flight {
     this.vx += 0.5 * (ax + bx) * h;
     this.vz += 0.5 * (az + bz) * h;
     this.a = a1;
+    if (this.burnSteps > 0) {
+      this.vx *= BURN_GAIN;
+      this.vz *= BURN_GAIN;
+      this.burnSteps--;
+    }
     for (let i = 0; i < P.length; i++) {
       const d = Math.hypot(this.x - this.pos[i].x, this.z - this.pos[i].z);
       if (d < P[i].radius) {
@@ -115,6 +134,14 @@ var Flight = class _Flight {
         return;
       }
       const R = this.rings[i];
+      // Refill by surviving a crossing into and back out of the same planet's inner ring.
+      if (!this.boostReady) {
+        if (prev[i] >= R[0] && d < R[0]) this.closePass[i] = true;
+        if (this.closePass[i] && d >= R[0]) {
+          this.boostReady = true;
+          this.closePass.fill(false);
+        }
+      }
       for (let k = 0; k < R.length; k++) {
         if ((prev[i] - R[k]) * (d - R[k]) < 0 && this.t - this.lastRing[i][k] > RING_DEBOUNCE) {
           this.lastRing[i][k] = this.t;
@@ -171,6 +198,18 @@ var OrbitSystem = class {
     this.acc = 0;
     this.t = 0;
     return this;
+  }
+  get boostState() {
+    if (!this.flight) return "ready";
+    if (this.flight.burnSteps > 0) return "burning";
+    if (this.flight.boostReady) return "ready";
+    return this.flight.closePass.includes(true) ? "inside" : "spent";
+  }
+  boost() {
+    if (this.mode !== "flight" || this.boostState !== "ready") return false;
+    this.flight.boostReady = false;
+    this.flight.burnSteps = BURN_STEPS;
+    return true;
   }
   /** Side thrusters: -1 (left), 0, +1 (right), relative to the rocket's heading. */
   setThrust(v) {
@@ -258,7 +297,7 @@ var PRESETS = [
     bpm: 100,
     scale: "lydian",
     meter: 4,
-    sound: "orbit",
+    sound: "voyage",
     planets: [
       { type: "giant", path: { kind: "ellipse", cx: -32, cz: -6, rx: 7, rz: 7, period: 14, phase: 10 } },
       { type: "arp", path: { kind: "ellipse", cx: 30, cz: -26, rx: 10, rz: 10, period: 9, phase: 100 } },
@@ -290,7 +329,7 @@ var PRESETS = [
     bpm: 120,
     scale: "dorian",
     meter: 4,
-    sound: "orbit",
+    sound: "voyage",
     planets: [
       { type: "chime", path: { kind: "ellipse", cx: -52, cz: 40, rx: 9, rz: 9, period: 4, phase: 0 } },
       { type: "arp", path: { kind: "ellipse", cx: -18, cz: 12, rx: 11, rz: 11, period: -5, phase: 90 } },
@@ -314,6 +353,22 @@ var PRESETS = [
       { type: "chime", path: { kind: "ellipse", cx: 0, cz: 0, rx: 80, rz: 80, period: -15, phase: 200 } }
     ],
     pad: { x: -46, z: 79.7, angle: 345, speed: 16 }
+  },
+  {
+    id: "long-tide",
+    name: "Long Tide",
+    blurb: "Three slow ellipses and a Chime Moon drifting across the middle. A small turn after launch brings the bass in early.",
+    bpm: 80,
+    scale: "dorian",
+    meter: 4,
+    sound: "voyage",
+    planets: [
+      { type: "giant", path: { kind: "ellipse", cx: -26, cz: 27, rx: 15, rz: 4, period: 35, phase: 130 } },
+      { type: "chime", path: { kind: "drift", cx: 0, cz: 0, rx: 17, bearing: -32, period: 28, phase: 15 } },
+      { type: "arp", path: { kind: "ellipse", cx: 31, cz: -28, rx: 7, rz: 13, period: -24, phase: 80 } },
+      { type: "bass", path: { kind: "ellipse", cx: 36, cz: 28, rx: 9, rz: 4, period: 31, phase: 140 } }
+    ],
+    pad: { x: -82, z: 60, angle: 10.5, speed: 21 }
   }
 ];
 var DEFAULT_PRESET = PRESETS[0];
@@ -1839,7 +1894,21 @@ var VOICES = {
   }
 };
 var ORBIT_PATCH_BASE = { id: "orbit", name: "Orbit", blurb: "Four planets, four Meridian voices.", attack: 0.18, release: 2.2, reverb: 0.35, drift: 0, independence: 0, brightnessTrack: 0 };
-var SOUNDS = ["orbit", ...PATCHES.map((p) => p.id)];
+// Shared upper notes keep ringing across the bar line. Ring crossings
+// use the original full chords and give these open voicings their melodic detail.
+var VOYAGE_CHORDS = {
+  lydian: [[48, 55, 62, 66], [50, 57, 62, 66], [47, 54, 62, 64], [45, 52, 59, 64]],
+  pentatonic: [[48, 55, 62], [45, 52, 62], [50, 57, 62, 64], [43, 50, 57, 62]],
+  dorian: [[50, 57, 64], [43, 50, 57, 64], [41, 48, 57, 64], [40, 47, 55, 64]]
+};
+var VOYAGE_PATCH = { ...ORBIT_PATCH_BASE, id: "voyage", name: "Voyage", attack: 1.05, release: 3.6, reverb: 0.53 };
+var VOYAGE_VOICES = {
+  bass: { ...VOICES.bass, cutoff: 380, index: 0.26, level: 0.93 },
+  giant: { ...VOICES.giant, modRatio: 2, cutoff: 790, index: 1.05, detune: -4, complexity: bind2("distance", 0.75, true) },
+  arp: { ...VOICES.arp, ratio: 1, modRatio: 3, cutoff: 1280, index: 0.72, detune: 5, level: 0.63, pan: 0.22 },
+  chime: { ...VOICES.chime, ratio: 2, modRatio: 1.5, cutoff: 1950, index: 0.55, detune: 2, level: 0.31, loudness: bind2("distance", 0.95, true) }
+};
+var SOUNDS = ["voyage", "orbit", ...PATCHES.map((p) => p.id)];
 var PLUCK = {
   giant: { grid: 8 },
   // a soft chord bloom
@@ -2057,7 +2126,7 @@ var MeridianOrbit = class {
   setMeter(m) {
     this.meter = m === 3 ? 3 : 4;
   }
-  /** 'orbit' (planet types pick the voices) or a Meridian factory patch: still, quartet, reed, bell, current, glass. */
+  /** The two planet soundscapes or one of Meridian's six factory patches. */
   setSound(id) {
     if (SOUNDS.includes(id)) {
       this.sound = id;
@@ -2085,9 +2154,9 @@ var MeridianOrbit = class {
     const g = 4 / div * this.secondsPerBeat, now = this.now() + ahead;
     return this.origin + Math.ceil((now - this.origin) / g - 1e-9) * g;
   }
-  chord(t = this.now()) {
-    const S = SCALES[this.scale], bar = this.mode === "flight" ? Math.max(0, this.position(t).bar) : 0;
-    return S.chords[Math.floor(bar / 2) % S.chords.length];
+  chord(t = this.now(), chords = SCALES[this.scale].chords) {
+    const bar = this.mode === "flight" ? Math.max(0, this.position(t).bar) : 0;
+    return chords[Math.floor(bar / 2) % chords.length];
   }
   // ---- every frame ----
   /**
@@ -2126,13 +2195,14 @@ var MeridianOrbit = class {
     const key = this.sound + ":" + system.planets.map((p) => p.type).join(",");
     if (key === this._patchKey) return;
     this._patchKey = key;
-    if (this.sound === "orbit") {
+    if (this.sound === "orbit" || this.sound === "voyage") {
+      const voices = this.sound === "voyage" ? VOYAGE_VOICES : VOICES;
       const layers2 = system.planets.map((p, i) => {
-        const V = VOICES[p.type] || VOICES.arp;
+        const V = voices[p.type] || voices.arp;
         return { name: ["I", "II", "III", "IV"][i], ...V, homeX: 0, homeY: 0, orbit: 0, orbitRate: 0, orbitPhase: 0 };
       });
       while (layers2.length < 4) layers2.push({ ...layers2[layers2.length - 1] || { ...VOICES.arp, name: "IV", orbit: 0, orbitRate: 0, orbitPhase: 0 }, level: 0 });
-      this._patch = { ...ORBIT_PATCH_BASE, layers: layers2 };
+      this._patch = { ...(this.sound === "voyage" ? VOYAGE_PATCH : ORBIT_PATCH_BASE), layers: layers2 };
     } else this._patch = getPatch(this.sound);
     this._edit = editsFromPatch(this._patch);
     this._edit.drift = 0;
@@ -2143,15 +2213,19 @@ var MeridianOrbit = class {
     this._patchFor(system);
     const pos = system.planetPositions(), r = system.rocket, edit = this._edit;
     const ph = this.position(now).phase;
+    const voyage = this.sound === "voyage";
     edit.layers.forEach((L, i) => {
       const p = pos[i];
       L.homeX = p ? p.x * FIELD : 0;
       L.homeY = p ? p.z * FIELD : 0;
       let lv = this._baseLevel[i] * (system.planets[i] ? 1 : 0);
-      if (this.mode === "flight" && system.planets[i]?.type === "bass") lv *= 0.55 + 0.45 * Math.exp(-3.2 * ph);
+      if (this.mode === "flight" && system.planets[i]?.type === "bass") {
+        const pulse = voyage ? 0.17 : 0.45;
+        lv *= 1 - pulse + pulse * Math.exp(-3.2 * ph);
+      }
       L.level = lv;
     });
-    const notes = this.chord(now);
+    const notes = this.chord(now, voyage ? VOYAGE_CHORDS[this.scale] : SCALES[this.scale].chords);
     if (notes !== this._lastChord) {
       this._lastChord = notes;
       this._emit({ type: "chord", when: now, notes: notes.slice() });

@@ -10,6 +10,7 @@ import {
   DirectionalLight,
   DoubleSide,
   DynamicDrawUsage,
+  EquirectangularReflectionMapping,
   Group,
   HemisphereLight,
   IcosahedronGeometry,
@@ -31,6 +32,8 @@ import {
   ShaderMaterial,
   SphereGeometry,
   SRGBColorSpace,
+  TextureLoader,
+  type Texture,
   Timer,
   TorusGeometry,
   Vector2,
@@ -44,6 +47,8 @@ import {
   Sprite,
   SpriteMaterial,
 } from "three";
+import galacticDust from "../assets/galactic-dust.webp";
+import bassPhotosphere from "../assets/bass-photosphere.webp";
 import { FlightCapture, type FlightTake } from "./flight-take";
 import {
   MeridianOrbit,
@@ -67,6 +72,7 @@ export type HudSnapshot = {
   mode: "edit" | "flight" | "crashed" | "lost";
   presetIndex: number;
   camera: CameraMode;
+  boostState: "ready" | "burning" | "inside" | "spent";
   muted: boolean;
   bpm: number;
   scale: string;
@@ -79,7 +85,7 @@ export type HudSnapshot = {
   notes: number;
   audio: boolean;
   selected: number | null;
-  planet: null | { type: string; mass: number; rx: number; period: number; kind: string };
+  planet: null | { type: string; mass: number; rx: number; rz: number; bearing: number; period: number; kind: string };
   endPlanet: number | null;
   endName: string | null;
   blurb: string;
@@ -97,6 +103,7 @@ type PlanetPath = {
   rz: number;
   period: number;
   phase?: number;
+  bearing?: number;
 };
 
 type Planet = { type: string; mass: number; radius: number; path: PlanetPath };
@@ -111,6 +118,8 @@ type SystemLike = {
   thrust: number;
   launch: () => void;
   step: (dt: number) => { type: string; planet?: number }[];
+  boost: () => boolean;
+  boostState: HudSnapshot["boostState"];
   setThrust: (v: number) => void;
   reset: () => void;
   predict: (seconds?: number) => {
@@ -161,7 +170,8 @@ type PlanetViz = {
   halo: Mesh;
   haloMat: ShaderMaterial;
   rings: Mesh[];
-  ringMats: MeshBasicMaterial[];
+  ringMats: ShaderMaterial[];
+  clearance: Mesh<RingGeometry, ShaderMaterial>;
   ringAnchor: Group;
   path: Line;
   shadow: Mesh;
@@ -212,8 +222,8 @@ const starFrag = /* glsl */ `
     vec2 p = gl_PointCoord - 0.5;
     float d = length(p);
     if (d > 0.5) discard;
-    float tw = 0.62 + 0.38 * sin(uTime * 1.4 + vPhase);
-    float a = smoothstep(0.5, 0.08, d) * tw;
+    float tw = 0.84 + 0.16 * sin(uTime * 0.8 + vPhase);
+    float a = (1.0 - smoothstep(0.08, 0.5, d)) * tw;
     gl_FragColor = vec4(vColor, a);
   }
 `;
@@ -230,20 +240,41 @@ const groundFrag = /* glsl */ `
   varying vec2 vP;
   void main() {
     float r = length(vP);
-    float field = smoothstep(1.35, 0.0, abs(r - 100.0));
-    float bound = smoothstep(1.8, 0.0, abs(r - 145.0));
-    float fade = smoothstep(168.0, 18.0, r);
+    float field = (1.0 - smoothstep(0.0, 1.35, abs(r - 100.0)));
+    float bound = (1.0 - smoothstep(0.0, 1.8, abs(r - 145.0)));
+    float fade = (1.0 - smoothstep(18.0, 168.0, r));
     float lineX = 1.0 - smoothstep(0.0, 0.4, abs(mod(vP.x + 10.0, 20.0) - 10.0));
     float lineY = 1.0 - smoothstep(0.0, 0.4, abs(mod(vP.y + 10.0, 20.0) - 10.0));
     float lines = clamp(lineX + lineY, 0.0, 1.0);
-    float radial = smoothstep(110.0, 0.0, r);
+    float radial = (1.0 - smoothstep(0.0, 110.0, r));
     vec3 col = vec3(0.05, 0.06, 0.11);
     col += vec3(0.045, 0.06, 0.11) * radial;
     col += vec3(0.62, 0.7, 0.95) * field;
     col += vec3(0.45, 0.32, 0.42) * bound;
-    float alpha = fade * 0.78 + field * 0.42 + bound * 0.2 + lines * 0.14 * smoothstep(150.0, 8.0, r);
+    float alpha = fade * 0.26 + field * 0.30 + bound * 0.18 + lines * 0.13 * (1.0 - smoothstep(8.0, 150.0, r));
     if (alpha < 0.02) discard;
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// The continuous note ring and the broken collision rim share the same antialiased
+// profile. Pixel derivatives keep the distant core visible without a bloom pass.
+const guideFrag = /* glsl */ `
+  varying vec2 vP;
+  uniform vec3 uColor;
+  uniform float uStrength;
+  uniform float uGlow;
+  uniform float uDashed;
+  void main() {
+    float d = abs(length(vP) - 1.0);
+    float px = max(0.003, fwidth(length(vP)));
+    float core = 1.0 - smoothstep(0.003, 0.007 + px * 0.8, d);
+    float halo = exp(-d * 65.0) * (1.0 - smoothstep(0.045, 0.06, d));
+    float arc = atan(vP.y, vP.x) * (16.0 / 6.2831853);
+    float gap = smoothstep(-0.30, 0.15, cos(arc * 6.2831853));
+    float alpha = (core * uStrength + halo * uGlow) * mix(1.0, gap, uDashed);
+    gl_FragColor = vec4(uColor, min(1.0, alpha));
+    #include <colorspace_fragment>
   }
 `;
 
@@ -266,7 +297,7 @@ const pointFrag = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
-    float a = smoothstep(0.5, 0.05, d) * (1.0 - vFade * 0.72);
+    float a = (1.0 - smoothstep(0.05, 0.5, d)) * (1.0 - vFade * 0.72);
     gl_FragColor = vec4(vColor, a);
   }
 `;
@@ -295,7 +326,7 @@ const ribbonFrag = /* glsl */ `
   varying float vSide;
   varying float vDist;
   void main() {
-    float edge = smoothstep(1.0, 0.15, abs(vSide));
+    float edge = (1.0 - smoothstep(0.15, 1.0, abs(vSide)));
     float near = smoothstep(4.0, 15.0, vDist);
     gl_FragColor = vec4(vColor * (0.75 + 0.5 * edge), vAlpha * edge * near);
   }
@@ -433,7 +464,8 @@ export class OrbitWorld {
   private trailTintAmt = 0;
   private trailBase = new Color(0.72, 0.68, 0.95);
   private beacon!: Sprite;
-  private bands: Record<string, CanvasTexture | null> = {};
+  private bands: Record<string, Texture | null> = {};
+  private guides = true;
   private best = 0;
   private newBest = false;
   private capture: FlightCapture | null = null;
@@ -505,7 +537,16 @@ export class OrbitWorld {
     this.camera.position.copy(this.camPos);
     this.timer.connect(document);
 
-    this.bands = { giant: bandTexture(911, 0.42), arp: bandTexture(377, 0.22) };
+    const loader = new TextureLoader();
+    const photosphere = loader.load(bassPhotosphere);
+    photosphere.colorSpace = SRGBColorSpace;
+    photosphere.wrapS = RepeatWrapping;
+    this.bands = { giant: bandTexture(911, 0.42), arp: bandTexture(377, 0.22), bass: photosphere };
+    this.track(loader.load(galacticDust, texture => {
+      texture.colorSpace = SRGBColorSpace;
+      texture.mapping = EquirectangularReflectionMapping;
+      this.scene.background = texture;
+    }));
     for (const tex of Object.values(this.bands)) if (tex) this.track(tex);
     this.buildLights();
     this.buildStars();
@@ -682,6 +723,10 @@ export class OrbitWorld {
     this.hudForce = true;
   }
 
+  boost() {
+    if (this.system.boost()) this.hudForce = true;
+  }
+
   setTouchThrust(v: number) {
     this.touchThrust = MathUtils.clamp(v, -1, 1);
   }
@@ -707,32 +752,45 @@ export class OrbitWorld {
     this.hudForce = true;
   }
 
-  setOrbitSize(size: number) {
+  private editPath(change: (path: PlanetPath) => void, anchor = false) {
     const planet = this.currentPlanet();
-    if (!planet) return;
-    planet.path.rx = size;
-    planet.path.rz = size;
-    if ((!planet.path.kind || planet.path.kind === "fixed") && size > 0) {
-      planet.path.kind = "ellipse";
-      if (!planet.path.period) planet.path.period = 14;
+    if (!planet || this.system.mode !== "edit") return;
+    const path = planet.path;
+    const padPosition = anchor ? pathPosition(path, 0) : null;
+    change(path);
+    if (padPosition) {
+      const next = pathPosition(path, 0);
+      path.cx += padPosition.x - next.x;
+      path.cz += padPosition.z - next.z;
     }
     this.presetIndex = -1;
     this.hudForce = true;
   }
 
-  setPeriod(period: number) {
-    const planet = this.currentPlanet();
-    if (!planet) return;
-    planet.path.period = period;
-    if ((!planet.path.kind || planet.path.kind === "fixed") && period !== 0) {
-      planet.path.kind = "ellipse";
-      if (!planet.path.rx && !planet.path.rz) {
-        planet.path.rx = 12;
-        planet.path.rz = 12;
+  setMotion(kind: string) {
+    this.editPath(path => {
+      path.kind = kind;
+      if (kind !== "fixed") {
+        if (!path.period) path.period = 14;
+        if (!path.rx && !path.rz) path.rx = path.rz = 12;
       }
-    }
-    this.presetIndex = -1;
-    this.hudForce = true;
+    }, true);
+  }
+
+  setPathSize(axis: "rx" | "rz", value: number) {
+    this.editPath(path => { path[axis] = value; });
+  }
+
+  setDriftBearing(value: number) {
+    this.editPath(path => { path.bearing = value; });
+  }
+
+  setGuides(enabled: boolean) {
+    this.guides = enabled;
+  }
+
+  setPeriod(period: number) {
+    this.editPath(path => { path.period = period; }, true);
   }
 
   dispose() {
@@ -783,20 +841,27 @@ export class OrbitWorld {
     const phases = new Float32Array(n);
     const sizes = new Float32Array(n);
     const color = new Color();
+    const normal = new Vector3(0.16, 0.70, -0.695).normalize();
+    const arcX = new Vector3(0, 1, 0).cross(normal).normalize();
+    const arcY = normal.clone().cross(arcX);
+    const direction = new Vector3();
+    let seed = 10931;
+    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     for (let i = 0; i < n; i++) {
-      const band = i < 420;
-      const radius = band ? 300 + Math.random() * 40 : 180 + Math.random() * 240;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = band ? 1.05 + (Math.random() - 0.5) * 0.28 : Math.acos(2 * Math.random() - 1);
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.cos(phi) * (band ? 0.42 : 1);
-      positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-      color.set(Math.random() > 0.86 ? 0xffe0c4 : 0xe4e9ff);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
-      phases[i] = Math.random() * Math.PI * 2;
-      sizes[i] = band ? 1.6 + Math.random() * 2.2 : 0.8 + Math.random() * 1.8;
+      const theta = random() * Math.PI * 2;
+      if (i < 420) {
+        direction.copy(arcX).multiplyScalar(Math.cos(theta)).addScaledVector(arcY, Math.sin(theta));
+        direction.addScaledVector(normal, (random() + random() - 1) * 0.23).normalize();
+      } else {
+        const y = random() * 2 - 1;
+        const span = Math.sqrt(1 - y * y);
+        direction.set(span * Math.cos(theta), y, span * Math.sin(theta));
+      }
+      direction.multiplyScalar(330 + random() * 165).toArray(positions, i * 3);
+      const tint = random();
+      color.set(tint < 0.16 ? 0xffd2b8 : tint < 0.42 ? 0xb7d6ff : 0xe6eaff).toArray(colors, i * 3);
+      phases[i] = random() * Math.PI * 2;
+      sizes[i] = 1.1 + Math.pow(random(), 2.3) * 3.8;
     }
     const geo = this.track(new BufferGeometry());
     geo.setAttribute("position", new BufferAttribute(positions, 3));
@@ -890,12 +955,28 @@ export class OrbitWorld {
     ringAnchor.userData = { kind: "planet", index };
     this.scene.add(ringAnchor);
     const rings: Mesh[] = [];
-    const ringMats: MeshBasicMaterial[] = [];
-    const ringGeo = this.track(new RingGeometry(0.988, 1.012, 96));
+    const ringMats: ShaderMaterial[] = [];
+    const ringGeo = this.track(new RingGeometry(0.937, 1.063, 128));
+    const guideMaterial = (color: number, dashed: boolean) => this.track(new ShaderMaterial({
+      vertexShader: groundVert,
+      fragmentShader: guideFrag,
+      uniforms: {
+        uColor: { value: new Color(color) }, uStrength: { value: 0.4 },
+        uGlow: { value: 0.15 }, uDashed: { value: Number(dashed) },
+      },
+      transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false,
+    }));
+    // On the flight plane, distance < radius is a crash even though the body floats above it.
+    const clearance = new Mesh(ringGeo, guideMaterial(0xffc8a4, true));
+    clearance.rotation.x = -Math.PI / 2;
+    clearance.renderOrder = 2;
+    clearance.raycast = () => {};
+    ringAnchor.add(clearance);
     for (let k = 0; k < 3; k++) {
-      const mat = this.track(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, side: DoubleSide, depthWrite: false, toneMapped: false }));
+      const mat = guideMaterial(0xffffff, false);
       const mesh = new Mesh(ringGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
+      mesh.renderOrder = 1;
       ringAnchor.add(mesh);
       rings.push(mesh);
       ringMats.push(mat);
@@ -929,7 +1010,7 @@ export class OrbitWorld {
     root.add(light);
 
     return {
-      root, spin, scaled, body, bodyMat, halo, haloMat, rings, ringMats, ringAnchor, path, shadow, select, light, arp, crystal, shown: "",
+      root, spin, scaled, body, bodyMat, halo, haloMat, rings, ringMats, clearance, ringAnchor, path, shadow, select, light, arp, crystal, shown: "",
     };
   }
 
@@ -1187,6 +1268,7 @@ export class OrbitWorld {
       event.preventDefault();
       if (!event.repeat && this.system.mode !== "flight") this.launch();
     }
+    if (event.code === "KeyB" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) this.boost();
     if (event.code === "KeyC" && !event.repeat) this.cycleCamera();
     if (event.code === "ArrowLeft" || event.code === "ArrowRight") event.preventDefault();
   };
@@ -1465,7 +1547,6 @@ export class OrbitWorld {
         (viz.haloMat.uniforms.uColor.value as Color).set(info.color);
         viz.light.color.set(info.color);
         (viz.path.material as LineDashedMaterial).color.set(info.color);
-        for (const mat of viz.ringMats) mat.color.set(info.color);
         (viz.select.material as MeshBasicMaterial).color.set(info.color);
       }
       viz.arp.visible = planet.type === "arp";
@@ -1483,6 +1564,11 @@ export class OrbitWorld {
       const multipliers = info.rings;
       viz.ringAnchor.position.set(pos.x, 0.08, pos.z);
       viz.ringAnchor.scale.setScalar(planet.radius);
+      const r = this.system.rocket;
+      const distance = Math.hypot(r.x - pos.x, r.z - pos.z) / planet.radius;
+      const nearby = this.system.mode === "flight" ? 1 - MathUtils.smoothstep(distance, 1.0, 4.2) : 0;
+      viz.clearance.visible = this.guides;
+      viz.clearance.material.uniforms.uStrength.value = 0.42 + nearby * 0.52;
       for (let k = 0; k < 3; k++) {
         const mesh = viz.rings[k];
         if (k >= multipliers.length) {
@@ -1491,9 +1577,11 @@ export class OrbitWorld {
         }
         mesh.visible = true;
         const glow = this.ringGlow[i][k];
-        mesh.scale.setScalar(multipliers[k] * (1 + glow * 0.035));
-        viz.ringMats[k].opacity = 0.12 + glow * 0.78;
-        viz.ringMats[k].color.copy(viz.bodyMat.color).lerp(this.white, glow * 0.55);
+        mesh.scale.setScalar(multipliers[k]);
+        const uniforms = viz.ringMats[k].uniforms;
+        uniforms.uStrength.value = (this.guides ? 0.34 + nearby * 0.2 : 0.13) + glow * 0.75;
+        uniforms.uGlow.value = (this.guides ? 0.19 : 0) + glow * 0.48;
+        uniforms.uColor.value.copy(viz.bodyMat.color).lerp(this.white, glow * 0.64);
       }
 
       this.writePath(viz, planet);
@@ -1508,7 +1596,8 @@ export class OrbitWorld {
 
   private writePath(viz: PlanetViz, planet: Planet) {
     const path = planet.path;
-    const moving = path.kind !== "fixed" && !!path.period && (Math.abs(path.rx) > 0.15 || Math.abs(path.rz) > 0.15);
+    const reach = path.kind === "drift" ? path.rx : Math.max(path.rx, path.rz);
+    const moving = path.kind !== "fixed" && !!path.period && reach > 0.15;
     const attr = viz.path.geometry.getAttribute("position") as BufferAttribute;
     if (!moving) {
       viz.path.visible = false;
@@ -1516,9 +1605,12 @@ export class OrbitWorld {
     }
     viz.path.visible = true;
     const period = Math.abs(path.period);
-    const steps = 160;
+    // A drift retraces the same segment; draw it once with both physical endpoints.
+    const drift = path.kind === "drift";
+    const steps = drift ? 1 : 160;
     for (let i = 0; i <= steps; i++) {
-      const point = pathPosition(path, (period * i) / steps) as { x: number; z: number };
+      const t = drift ? ((i * 180 - 90 - (path.phase || 0)) / 360) * path.period : period * i / steps;
+      const point = pathPosition(path, t) as { x: number; z: number };
       attr.setXYZ(i, point.x, 0.12 + (this.planets.indexOf(viz) % 3) * 0.02, point.z);
     }
     attr.needsUpdate = true;
@@ -1557,13 +1649,14 @@ export class OrbitWorld {
     const flying = this.system.mode === "flight";
     this.mainFlame.visible = true;
     const flick = flying ? 0.7 + Math.random() * 0.85 : 0.32;
-    this.mainFlame.scale.set(0.8 + Math.random() * 0.25, flick, 0.8 + Math.random() * 0.2);
+    const burning = flying && this.system.boostState === "burning";
+    this.mainFlame.scale.set(0.8 + Math.random() * 0.25, flick * (burning ? 2.8 : 1), 0.8 + Math.random() * 0.2);
     const thrust = this.system.thrust;
     this.leftFlame.visible = flying && thrust < 0;
     this.rightFlame.visible = flying && thrust > 0;
     if (this.leftFlame.visible) this.leftFlame.scale.setScalar(0.7 + Math.random() * 0.6);
     if (this.rightFlame.visible) this.rightFlame.scale.setScalar(0.7 + Math.random() * 0.6);
-    this.engineLight.intensity = flying ? 1.15 : 0.18;
+    this.engineLight.intensity = burning ? 2.1 : flying ? 1.15 : 0.18;
     this.trailTintAmt = Math.max(0, this.trailTintAmt - dt * 1.4);
     const far = MathUtils.clamp((this.camPos.distanceTo(this.yaw.position) - 40) / 70, 0, 1);
     this.beacon.material.opacity = (flying ? 0.9 : 0.45) * far;
@@ -1866,6 +1959,7 @@ export class OrbitWorld {
       mode: this.system.mode,
       presetIndex: this.presetIndex,
       camera: this.cameraMode,
+      boostState: this.system.boostState,
       muted: this.muted,
       bpm: this.sound.bpm,
       scale: this.sound.scale,
@@ -1879,7 +1973,7 @@ export class OrbitWorld {
       audio: this.sound.ready,
       selected: this.selected,
       planet: planet
-        ? { type: planet.type, mass: planet.mass, rx: planet.path.rx || 0, period: planet.path.period || 0, kind: planet.path.kind || "fixed" }
+        ? { type: planet.type, mass: planet.mass, rx: planet.path.rx || 0, rz: planet.path.rz ?? planet.path.rx ?? 0, bearing: planet.path.bearing ?? 0, period: planet.path.period || 0, kind: planet.path.kind || "fixed" }
         : null,
       endPlanet: this.endPlanet,
       endName: this.endName,

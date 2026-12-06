@@ -494,10 +494,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .thrust {
-  position: absolute;
-  left: calc(12px + env(safe-area-inset-left));
-  right: calc(12px + env(safe-area-inset-right));
-  bottom: calc(108px + env(safe-area-inset-bottom));
+  flex: 0 0 100%;
   display: none;
   justify-content: space-between;
   pointer-events: none;
@@ -556,7 +553,7 @@ input[type="range"]::-moz-range-thumb {
     gap: 6px 8px;
   }
   .music > .btn { flex: none; }
-  .music .tempo { flex: 1 1 60%; width: auto; }
+  .music .tempo { flex: 1 1 calc(100% - 175px); width: auto; min-width: 70px; }
   .music .field:not(.tempo) { flex: 1 1 40%; min-width: 0; }
   .music .field select { max-width: none; width: 100%; }
 
@@ -601,4 +598,60 @@ input[type="range"]::-moz-range-thumb {
 .inspector.compact { width: auto; padding: 0; border: 0; background: transparent; }
 @media (max-width: 800px) {
   .inspector:not(.compact) {width: min(310px, 100%); max-height: min(42vh,100%);}
+}
+
+
+.in-flight .dock {
+  flex-direction: row;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.in-flight .dock .hint { flex-basis: 100%; text-align: right; max-width: none; }
+@media (any-pointer: coarse) {
+  .thrust { display: flex; }
+}
+@media (max-width: 800px) {
+  .in-flight .dock { justify-content: flex-start; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 490px) {
+  .hud { gap: 4px; }
+  .top { gap: 2px 8px; align-items: center; }
+  .long, .hint { display: none; }
+  .short { display: inline; }
+  .btn { min-width: 44px; padding-inline: 10px; }
+  .presets {
+    flex: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+    width: auto;
+    overflow-x: auto;
+  }
+  .presets .btn { flex: none; }
+  .music {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .music .tempo { flex: 1 1 80px; max-width: 150px; min-width: 44px; }
+  .music .field:not(.tempo) { flex: 0 1 auto; min-width: 0; }
+  .music select { width: 100%; }
+  .mid { min-height: 0; }
+  .bottom, .dock { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .thrust { flex: 0 0 auto; gap: 4px; }
+  .thrust .btn { min-width: 48px; }
+  .readout { padding: 4px 8px; gap: 8px; }
+  .dock { margin-left: auto; }
+  .inspector:not(.compact) { top: 0; bottom: auto; max-height: 100%; }
+  .endcard {
+    top: 50%;
+    width: min(480px, 100%);
+    max-height: 100%;
+    overflow: auto;
+    padding: 10px 16px;
+    gap: 6px;
+  }
+  .endcard > * { flex: none; }
 }

@@ -4,8 +4,7 @@ import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_LABELS = ["Four Poles", "Figure-Eight Waltz", "Slingshot Cascade", "Binary Orbit"];
-const PRESET_SHORT = ["Poles", "Waltz", "Cascade", "Binary"];
+const PRESET_SHORT = ["Poles", "Waltz", "Cascade", "Binary", "Tide"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -14,6 +13,7 @@ const SCALES = [
 ] as const;
 
 const SOUNDS = [
+  ["voyage", "Voyage · cinematic"],
   ["orbit", "Planet voices"],
   ["still", "Still"],
   ["quartet", "Quartet"],
@@ -40,10 +40,11 @@ const INITIAL: HudSnapshot = {
   mode: "edit",
   presetIndex: 0,
   camera: "overview",
+  boostState: "ready",
   muted: false,
   bpm: 100,
   scale: "lydian",
-  sound: "orbit",
+  sound: "voyage",
   meter: 4,
   bar: -1,
   beat: -1,
@@ -81,6 +82,7 @@ export function OrbitStage() {
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [dockRight, setDockRight] = useState(false);
+  const [guides, setGuides] = useState(true);
   const [kept, setKept] = useState<FlightTake | null>(null);
   const [replayOpen, setReplayOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -159,7 +161,7 @@ export function OrbitStage() {
   const flying = hud.mode === "flight";
   const ended = hud.mode === "crashed" || hud.mode === "lost";
   const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
-  const presets = PRESETS as { name?: string; blurb?: string }[];
+  const presets = PRESETS as { name: string; blurb: string }[];
 
   return (
     <main className="stage">
@@ -179,7 +181,7 @@ export function OrbitStage() {
             </span>
             <div>
               <p className="eyebrow">Orbital slingshot</p>
-              <h1>Meridian</h1>
+              <h1>Meridian Voyager</h1>
             </div>
           </div>
           <div className="modes" role="group" aria-label="Mode">
@@ -191,23 +193,28 @@ export function OrbitStage() {
             </button>
           </div>
           <div className="presets" role="group" aria-label="Presets">
-            {PRESET_LABELS.map((label, index) => (
+            {presets.map((preset, index) => (
               <button
-                key={label}
+                key={preset.name}
                 type="button"
                 className="btn"
                 aria-pressed={hud.presetIndex === index}
-                title={presets[index]?.blurb || presets[index]?.name || label}
+                title={preset.blurb}
                 onClick={() => world()?.loadPreset(index)}
               >
-                <span className="long">{label}</span>
-                <span className="short">{PRESET_SHORT[index]}</span>
+                <span className="long">{preset.name}</span>
+                <span className="short">{PRESET_SHORT[index] ?? preset.name}</span>
               </button>
             ))}
           </div>
           <div className="music">
             <button type="button" className="btn" aria-pressed={hud.muted} onClick={() => world()?.toggleMute()}>
               {hud.muted ? "Unmute" : "Mute"}
+            </button>
+            <button type="button" className="btn" aria-pressed={guides}
+              title="Brighten the musical rings and show dashed collision rims"
+              onClick={() => { world()?.setGuides(!guides); setGuides(!guides); }}>
+              Guides
             </button>
             <label className="field tempo">
               <span>Tempo <b>{Math.round(hud.bpm)}</b></span>
@@ -279,31 +286,42 @@ export function OrbitStage() {
                   onChange={(event) => world()?.setMass(Number(event.target.value))}
                 />
               </label>
-              <label className="slider-row">
-                <span>Orbit size <b>{hud.planet.rx.toFixed(0)}</b></span>
-                <input
-                  type="range"
-                  min={0}
-                  max={96}
-                  step={0.5}
-                  value={hud.planet.rx}
-                  aria-label="Orbit size"
-                  onChange={(event) => world()?.setOrbitSize(Number(event.target.value))}
-                />
+              <label className="field">
+                <span>Planet motion</span>
+                <select aria-label="Planet motion" value={hud.planet.kind} onChange={e => world()?.setMotion(e.target.value)}>
+                  <option value="fixed">Stationary</option>
+                  <option value="ellipse">Ellipse</option>
+                  <option value="eight">Figure eight</option>
+                  <option value="drift">Drift · back and forth</option>
+                </select>
               </label>
-              <label className="slider-row">
-                <span>Orbit time <b>{formatPeriod(hud.planet.period)}</b></span>
-                <input
-                  type="range"
-                  min={-36}
-                  max={36}
-                  step={0.5}
-                  value={hud.planet.period}
-                  aria-label="Orbit time"
-                  title="Seconds per turn. Negative turns the other way. Zero holds still."
-                  onChange={(event) => world()?.setPeriod(Number(event.target.value))}
-                />
-              </label>
+              {hud.planet.kind !== "fixed" && <>
+                <label className="slider-row">
+                  <span>{hud.planet.kind === "drift" ? "Drift reach" : "Horizontal radius"} <b>{hud.planet.rx.toFixed(1)}</b></span>
+                  <input type="range" min={0} max={96} step={0.5} value={hud.planet.rx}
+                    aria-label={hud.planet.kind === "drift" ? "Drift reach" : "Horizontal radius"}
+                    onChange={e => world()?.setPathSize("rx", Number(e.target.value))} />
+                </label>
+                {hud.planet.kind === "drift" ? (
+                  <label className="slider-row">
+                    <span>Drift heading <b>{hud.planet.bearing}°</b></span>
+                    <input type="range" min={-180} max={180} step={1} value={hud.planet.bearing}
+                      aria-label="Drift heading" onChange={e => world()?.setDriftBearing(Number(e.target.value))} />
+                  </label>
+                ) : (
+                  <label className="slider-row">
+                    <span>Depth radius <b>{hud.planet.rz.toFixed(1)}</b></span>
+                    <input type="range" min={0} max={96} step={0.5} value={hud.planet.rz}
+                      aria-label="Depth radius" onChange={e => world()?.setPathSize("rz", Number(e.target.value))} />
+                  </label>
+                )}
+                <label className="slider-row">
+                  <span>Cycle time <b>{formatPeriod(hud.planet.period)}</b></span>
+                  <input type="range" min={-36} max={36} step={0.5} value={hud.planet.period}
+                    aria-label="Cycle time" title="Seconds per cycle. Negative reverses direction; zero holds still."
+                    onChange={e => world()?.setPeriod(Number(e.target.value))} />
+                </label>
+              </>}
               </>}
             </aside>
           ) : null}
@@ -332,7 +350,35 @@ export function OrbitStage() {
           ) : null}
         </div>
 
-        <footer className="bottom">
+        <footer className={flying ? "bottom in-flight" : "bottom"}>
+          {flying ? (
+            <div className="thrust">
+              <button
+                type="button"
+                className="btn"
+                onPointerDown={(event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  world()?.setTouchThrust(-1);
+                }}
+                onPointerUp={() => world()?.setTouchThrust(0)}
+                onPointerCancel={() => world()?.setTouchThrust(0)}
+              >
+                Left
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onPointerDown={(event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  world()?.setTouchThrust(1);
+                }}
+                onPointerUp={() => world()?.setTouchThrust(0)}
+                onPointerCancel={() => world()?.setTouchThrust(0)}
+              >
+                Right
+              </button>
+            </div>
+          ) : null}
           <div className="readout" aria-live="off">
             <span ref={pipRef} className="pip" aria-hidden="true" />
             <div>
@@ -361,6 +407,13 @@ export function OrbitStage() {
                 {CAMERA_LABEL[hud.camera]}
               </button>
             ) : null}
+            {flying && (
+              <button type="button" className="btn" disabled={hud.boostState !== "ready"}
+                aria-keyshortcuts="B" title="B: short forward burn. Cross in and out of one inner ring to refill."
+                onClick={() => world()?.boost()}>
+                {{ ready: "Boost · B", burning: "Burning", inside: "Exit ring to refill", spent: "Skim inner ring" }[hud.boostState]}
+              </button>
+            )}
             {flying && <button type="button" className="btn" disabled={saving} onClick={keep}>
               {kept ? "Finish & replace kept flight" : "Finish & keep"}
             </button>}
@@ -369,40 +422,13 @@ export function OrbitStage() {
             <p className="hint">
               {editing
                 ? hud.blurb || "Drag a planet, or the arrow, then launch."
-                : "A and D nudge the thrusters. C changes the camera."}
+                : "Hold A/D or ←/→ to steer. B burns. C changes camera."}
             </p>
           </div>
         </footer>
       </div>
 
-      {flying ? (
-        <div className="thrust">
-          <button
-            type="button"
-            className="btn"
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              world()?.setTouchThrust(-1);
-            }}
-            onPointerUp={() => world()?.setTouchThrust(0)}
-            onPointerCancel={() => world()?.setTouchThrust(0)}
-          >
-            Left
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              world()?.setTouchThrust(1);
-            }}
-            onPointerUp={() => world()?.setTouchThrust(0)}
-            onPointerCancel={() => world()?.setTouchThrust(0)}
-          >
-            Right
-          </button>
-        </div>
-      ) : null}
+
     </main>
   );
 }
