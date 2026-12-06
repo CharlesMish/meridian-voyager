@@ -1,0 +1,408 @@
+import { useEffect, useRef, useState } from "react";
+import { FlightReplay } from "./FlightReplay";
+import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
+import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
+import { OrbitWorld, type HudSnapshot } from "@/game/world";
+
+const PRESET_LABELS = ["Four Poles", "Figure-Eight Waltz", "Slingshot Cascade", "Binary Orbit"];
+const PRESET_SHORT = ["Poles", "Waltz", "Cascade", "Binary"];
+
+const SCALES = [
+  ["lydian", "Cosmic Lydian"],
+  ["pentatonic", "Dreamy Pentatonic"],
+  ["dorian", "Sci-Fi Dorian"],
+] as const;
+
+const SOUNDS = [
+  ["orbit", "Planet voices"],
+  ["still", "Still"],
+  ["quartet", "Quartet"],
+  ["reed", "Reed"],
+  ["bell", "Bell"],
+  ["current", "Current"],
+  ["glass", "Glass"],
+] as const;
+
+const TYPES = [
+  { id: "giant", name: "Chord Giant", short: "Giant", blurb: "Warm pad that swells as the rocket nears.", swatch: "var(--color-giant)" },
+  { id: "arp", name: "Ringed Arp", short: "Arp", blurb: "Rings fire a quantized arpeggio.", swatch: "var(--color-arp)" },
+  { id: "chime", name: "Chime Moon", short: "Moon", blurb: "Crisp bell plucks.", swatch: "var(--color-chime)" },
+  { id: "bass", name: "Bass Star", short: "Bass", blurb: "Deep pulsing sub-bass.", swatch: "var(--color-bass)" },
+] as const;
+
+const CAMERA_LABEL: Record<HudSnapshot["camera"], string> = {
+  chase: "Chase",
+  overview: "Overview",
+  flyby: "Flyby",
+};
+
+const INITIAL: HudSnapshot = {
+  mode: "edit",
+  presetIndex: 0,
+  camera: "overview",
+  muted: false,
+  bpm: 100,
+  scale: "lydian",
+  sound: "orbit",
+  meter: 4,
+  bar: -1,
+  beat: -1,
+  time: 0,
+  speed: 34.5,
+  notes: 0,
+  audio: false,
+  selected: null,
+  planet: null,
+  endPlanet: null,
+  endName: null,
+  best: 0,
+  newBest: false,
+  takeId: 0,
+  takeReady: false,
+  blurb: "Meridian's own layout: four voices drifting around their homes. The starter system.",
+};
+
+function formatTime(seconds: number) {
+  return `${seconds.toFixed(1)}s`;
+}
+
+function formatPeriod(period: number) {
+  if (Math.abs(period) < 0.05) return "still";
+  const sign = period < 0 ? "−" : "";
+  return `${sign}${Math.abs(period).toFixed(1)}s`;
+}
+
+export function OrbitStage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const worldRef = useRef<OrbitWorld | null>(null);
+  const pipRef = useRef<HTMLSpanElement>(null);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [dockRight, setDockRight] = useState(false);
+  const [kept, setKept] = useState<FlightTake | null>(null);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [keptId, setKeptId] = useState(-1);
+  const [keepMessage, setKeepMessage] = useState("");
+  const saveGeneration = useRef(0);
+  const savingNow = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const generation = saveGeneration.current;
+    void loadFlight().then(take => {
+      if (active && saveGeneration.current === generation) setKept(take);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function keep() {
+    if (savingNow.current) return;
+    savingNow.current = true;
+    saveGeneration.current++;
+    setSaving(true);
+    setKeepMessage("");
+    try {
+      const take = await worldRef.current?.takeForKeeping();
+      if (!take) return;
+      setKept(take);
+      setKeptId(hud.takeId);
+      try {
+        await saveFlight(take);
+        setKeepMessage(take.limited ? "Kept the first ten minutes." : "Flight kept in this browser.");
+      } catch {
+        setKeepMessage("Kept for this visit. Browser storage is unavailable.");
+      }
+    } catch {
+      setKeepMessage("Couldn’t finish this recording.");
+    } finally {
+      savingNow.current = false;
+      setSaving(false);
+    }
+  }
+
+  function openReplay(open: boolean) {
+    worldRef.current?.showReplay(open);
+    setReplayOpen(open);
+  }
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let world: OrbitWorld;
+    try {
+      world = new OrbitWorld(canvas, {
+        onHud: setHud,
+        onBeat: () => {
+          const pip = pipRef.current;
+          if (!pip) return;
+          pip.classList.remove("on");
+          void pip.offsetWidth;
+          pip.classList.add("on");
+        },
+      });
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : "The scene failed to start.");
+      return;
+    }
+    worldRef.current = world;
+    return () => {
+      world.dispose();
+      worldRef.current = null;
+    };
+  }, []);
+
+  const world = () => worldRef.current;
+  const editing = hud.mode === "edit";
+  const flying = hud.mode === "flight";
+  const ended = hud.mode === "crashed" || hud.mode === "lost";
+  const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
+  const presets = PRESETS as { name?: string; blurb?: string }[];
+
+  return (
+    <main className="stage">
+      {replayOpen && kept && <FlightReplay take={kept} onClose={() => openReplay(false)} />}
+      <canvas ref={canvasRef} aria-label="Orbital field" />
+      <div className="vignette" />
+      {failed ? (
+        <div className="boot-error">
+          <p>{failed}</p>
+        </div>
+      ) : null}
+      <div className="hud">
+        <header className="top">
+          <div className="brand">
+            <span className="mark" aria-hidden="true">
+              <i /><i /><i /><i />
+            </span>
+            <div>
+              <p className="eyebrow">Orbital slingshot</p>
+              <h1>Meridian</h1>
+            </div>
+          </div>
+          <div className="modes" role="group" aria-label="Mode">
+            <button type="button" className="btn" aria-pressed={editing} onClick={() => world()?.reset()}>
+              Plot
+            </button>
+            <button type="button" className="btn" aria-pressed={flying} onClick={() => { if (!flying) world()?.launch(); }}>
+              Fly
+            </button>
+          </div>
+          <div className="presets" role="group" aria-label="Presets">
+            {PRESET_LABELS.map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                className="btn"
+                aria-pressed={hud.presetIndex === index}
+                title={presets[index]?.blurb || presets[index]?.name || label}
+                onClick={() => world()?.loadPreset(index)}
+              >
+                <span className="long">{label}</span>
+                <span className="short">{PRESET_SHORT[index]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="music">
+            <button type="button" className="btn" aria-pressed={hud.muted} onClick={() => world()?.toggleMute()}>
+              {hud.muted ? "Unmute" : "Mute"}
+            </button>
+            <label className="field tempo">
+              <span>Tempo <b>{Math.round(hud.bpm)}</b></span>
+              <input
+                type="range"
+                min={75}
+                max={135}
+                step={1}
+                value={Math.round(hud.bpm)}
+                aria-label="Tempo"
+                onChange={(event) => world()?.setBpm(Number(event.target.value))}
+              />
+            </label>
+            <label className="field">
+              <span>Key</span>
+              <select aria-label="Key" value={hud.scale} onChange={(event) => world()?.setScale(event.target.value)}>
+                {SCALES.map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Voices</span>
+              <select aria-label="Voices" value={hud.sound} onChange={(event) => world()?.setSound(event.target.value)}>
+                {SOUNDS.map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </header>
+
+        <div className="mid">
+          {editing && hud.planet && typeInfo ? (
+            <aside className={`inspector ${dockRight ? "dock-right" : ""} ${inspectorOpen ? "" : "compact"}`} aria-label="Selected planet">
+              <div className="inspector-tools">
+                <button className="btn" type="button" aria-expanded={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}>
+                  {inspectorOpen ? "Hide controls" : "Edit " + typeInfo.name}
+                </button>
+                {inspectorOpen && <button type="button" className="btn dock-action" onClick={() => setDockRight(!dockRight)}>
+                  Move {dockRight ? "left" : "right"}
+                </button>}
+              </div>
+              {inspectorOpen && <><h2>{typeInfo.name}</h2>
+              <p>{typeInfo.blurb}</p>
+              <div className="typegrid">
+                {TYPES.map((type) => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    className={type.id === hud.planet?.type ? "type is-on" : "type"}
+                    style={{ ["--swatch" as string]: type.swatch }}
+                    onClick={() => world()?.setPlanetType(type.id)}
+                  >
+                    <i />
+                    {type.short}
+                  </button>
+                ))}
+              </div>
+              <label className="slider-row">
+                <span>Mass <b>{hud.planet.mass.toFixed(2)}</b></span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={5}
+                  step={0.05}
+                  value={hud.planet.mass}
+                  aria-label="Mass"
+                  onChange={(event) => world()?.setMass(Number(event.target.value))}
+                />
+              </label>
+              <label className="slider-row">
+                <span>Orbit size <b>{hud.planet.rx.toFixed(0)}</b></span>
+                <input
+                  type="range"
+                  min={0}
+                  max={96}
+                  step={0.5}
+                  value={hud.planet.rx}
+                  aria-label="Orbit size"
+                  onChange={(event) => world()?.setOrbitSize(Number(event.target.value))}
+                />
+              </label>
+              <label className="slider-row">
+                <span>Orbit time <b>{formatPeriod(hud.planet.period)}</b></span>
+                <input
+                  type="range"
+                  min={-36}
+                  max={36}
+                  step={0.5}
+                  value={hud.planet.period}
+                  aria-label="Orbit time"
+                  title="Seconds per turn. Negative turns the other way. Zero holds still."
+                  onChange={(event) => world()?.setPeriod(Number(event.target.value))}
+                />
+              </label>
+              </>}
+            </aside>
+          ) : null}
+
+          {ended ? (
+            <div className="endcard" role="status">
+              <h2>{hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              <p>
+                {hud.notes} {hud.notes === 1 ? "note" : "notes"} along the way.{" "}
+                {hud.newBest ? (
+                  <b className="best">A new best for this system.</b>
+                ) : hud.best > 0 ? (
+                  <>Best here: {hud.best}.</>
+                ) : null}{" "}
+                The layout is still yours.
+              </p>
+              <div className="end-actions">
+                {hud.takeId !== keptId &&
+                  <button type="button" className="btn" disabled={!hud.takeReady || saving} onClick={keep}>
+                    {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
+                  </button>}
+                <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Relaunch</button>
+                <button type="button" className="btn" onClick={() => world()?.reset()}>Edit orbit</button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="bottom">
+          <div className="readout" aria-live="off">
+            <span ref={pipRef} className="pip" aria-hidden="true" />
+            <div>
+              <b>{hud.bar < 0 ? "—" : `${hud.bar + 1} · ${hud.beat + 1}`}</b>
+              <span>Bar beat</span>
+            </div>
+            <div>
+              <b>{formatTime(hud.time)}</b>
+              <span>Time</span>
+            </div>
+            <div>
+              <b>{hud.speed.toFixed(1)}</b>
+              <span>Speed</span>
+            </div>
+            <div>
+              <b>{hud.notes}</b>
+              <span>Notes</span>
+            </div>
+          </div>
+          <div className="dock">
+            {editing ? (
+              <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Launch</button>
+            ) : null}
+            {!editing ? (
+              <button type="button" className="btn" onClick={() => world()?.cycleCamera()} aria-label={`Camera ${CAMERA_LABEL[hud.camera]}`}>
+                {CAMERA_LABEL[hud.camera]}
+              </button>
+            ) : null}
+            {flying && <button type="button" className="btn" disabled={saving} onClick={keep}>
+              {kept ? "Finish & replace kept flight" : "Finish & keep"}
+            </button>}
+            {!flying && kept && <button type="button" className="btn" onClick={() => openReplay(true)}>Watch kept flight</button>}
+            {!flying && keepMessage && <small className="keep-message" role="status">{keepMessage}</small>}
+            <p className="hint">
+              {editing
+                ? hud.blurb || "Drag a planet, or the arrow, then launch."
+                : "A and D nudge the thrusters. C changes the camera."}
+            </p>
+          </div>
+        </footer>
+      </div>
+
+      {flying ? (
+        <div className="thrust">
+          <button
+            type="button"
+            className="btn"
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              world()?.setTouchThrust(-1);
+            }}
+            onPointerUp={() => world()?.setTouchThrust(0)}
+            onPointerCancel={() => world()?.setTouchThrust(0)}
+          >
+            Left
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              world()?.setTouchThrust(1);
+            }}
+            onPointerUp={() => world()?.setTouchThrust(0)}
+            onPointerCancel={() => world()?.setTouchThrust(0)}
+          >
+            Right
+          </button>
+        </div>
+      ) : null}
+    </main>
+  );
+}

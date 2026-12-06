@@ -1,0 +1,191 @@
+import { useEffect, useRef, useState } from "react";
+import type { FlightTake } from "../game/flight-take";
+import "../game/replay.css";
+import { portableReplay, saveBlob, wave } from "../game/export-flight";
+
+const colors: Record<string, string> = {
+  giant: "#f2a65a", arp: "#7fd1b9", chime: "#c9b8ff", bass: "#ff6b8b",
+};
+
+function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
+  const { frames } = take;
+  const surface = canvas.getContext("2d");
+  const track = document.createElement("canvas");
+  const lines = track.getContext("2d");
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  function include(x: number, z: number, r = 0) {
+    left = Math.min(left, x - r); right = Math.max(right, x + r);
+    top = Math.min(top, z - r); bottom = Math.max(bottom, z + r);
+  }
+  for (const f of frames) {
+    include(f.x, f.z);
+    f.planets.forEach(([x, z], i) => include(x, z, take.radii[i] || 0));
+  }
+
+  let end = 0;
+  let previousTime = 0;
+  return (time: number) => {
+    if (!surface || !lines || !frames.length) return 0;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (w !== canvas.width || h !== canvas.height || track.width !== w || time < previousTime) {
+      canvas.width = track.width = w;
+      canvas.height = track.height = h;
+      end = 0;
+    }
+    previousTime = time;
+    const scale = Math.min(w / Math.max(1, right - left), h / Math.max(1, bottom - top)) * 0.86;
+    const X = (x: number) => w / 2 + (x - (left + right) / 2) * scale;
+    const Z = (z: number) => h / 2 + (z - (top + bottom) / 2) * scale;
+    function line(c: CanvasRenderingContext2D, x1: number, z1: number, x2: number, z2: number, color: string) {
+      c.strokeStyle = color;
+      c.lineWidth = 2.2 * dpr;
+      c.lineCap = "round";
+      c.beginPath(); c.moveTo(X(x1), Z(z1)); c.lineTo(X(x2), Z(z2)); c.stroke();
+    }
+
+    while (end + 1 < frames.length && frames[end + 1].time <= time) {
+      const a = frames[end], b = frames[++end];
+      line(lines, a.x, a.z, b.x, b.z, b.color);
+    }
+    const a = frames[end], b = frames[Math.min(end + 1, frames.length - 1)];
+    const blend = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
+    const mix = (a: number, b: number) => a + (b - a) * blend;
+    surface.clearRect(0, 0, w, h);
+    a.planets.forEach(([x, z], i) => {
+      const next = b.planets[i] || [x, z];
+      const cx = X(mix(x, next[0])), cy = Z(mix(z, next[1]));
+      const r = Math.max(3 * dpr, (take.radii[i] || 1) * scale);
+      surface.strokeStyle = surface.fillStyle = colors[take.types[i]] || "#babacc";
+      surface.globalAlpha = 0.18;
+      surface.beginPath(); surface.arc(cx, cy, r * 1.6, 0, 2 * Math.PI); surface.stroke();
+      surface.globalAlpha = 0.78;
+      surface.beginPath(); surface.arc(cx, cy, r, 0, 2 * Math.PI); surface.fill();
+      surface.globalAlpha = 1;
+    });
+    surface.drawImage(track, 0, 0);
+    const x = mix(a.x, b.x), z = mix(a.z, b.z);
+    line(surface, a.x, a.z, x, z, a.color);
+    surface.fillStyle = "#fff4dc";
+    surface.beginPath(); surface.arc(X(x), Z(z), 3.5 * dpr, 0, 2 * Math.PI); surface.fill();
+    return a.notes;
+  };
+}
+
+export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const toggle = useRef<() => void>(() => {});
+  const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [notes, setNotes] = useState(0);
+  const [audioFailed, setAudioFailed] = useState(false);
+
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [original, setOriginal] = useState(false);
+  async function download(kind: "audio" | "replay") {
+    setExporting(true);
+    setExportError("");
+    const name = "Meridian-" + take.name.replace(/[^a-zA-Z0-9_-]+/g, "-");
+    try {
+      if (kind === "replay") saveBlob(await portableReplay(take), name + "-Replay.html");
+      else if (take.audio) {
+        if (original) saveBlob(take.audio, name + (/mp4/i.test(take.audio.type) ? ".m4a" : ".webm"));
+        else saveBlob(await wave(take.audio), name + ".wav");
+      }
+    } catch {
+      if (kind === "audio" && take.audio) {
+        setOriginal(true);
+        setExportError("WAV conversion is unavailable. You can download the original recording.");
+      } else setExportError("Download failed. Please try again.");
+    } finally { setExporting(false); }
+  }
+
+  useEffect(() => {
+    const panel = dialog.current;
+    const view = canvas.current;
+    if (!panel || !view) return;
+    panel.showModal();
+    const draw = makeChart(view, take);
+    const url = take.audio ? URL.createObjectURL(take.audio) : null;
+    let media = url ? new Audio(url) : null;
+    let running = false, stopped = false, animation = 0;
+    let offset = 0, started = 0, lastUpdate = -1;
+    const duration = take.duration;
+    const clock = () => media ? media.currentTime : running ? offset + (performance.now() - started) / 1000 : offset;
+    const show = (t: number) => {
+      const count = draw(t);
+      if (Math.abs(t - lastUpdate) > 0.08 || !running) {
+        setElapsed(t); setNotes(count); lastUpdate = t;
+      }
+    };
+    function finish() {
+      running = false; offset = duration; setPlaying(false);
+      cancelAnimationFrame(animation); media?.pause(); show(duration);
+    }
+    function step() {
+      if (!running || stopped) return;
+      const t = clock();
+      if (t >= duration || media?.ended) { finish(); return; }
+      show(t);
+      animation = requestAnimationFrame(step);
+    }
+    function switchPlay() {
+      if (running) {
+        offset = Math.min(duration, clock()); running = false;
+        media?.pause(); cancelAnimationFrame(animation); setPlaying(false); show(offset);
+        return;
+      }
+      if (offset >= duration) offset = 0;
+      running = true; started = performance.now(); setPlaying(true);
+      if (media) {
+        media.currentTime = offset;
+        void media.play().catch((error: DOMException) => {
+          if (stopped || !running || error.name === "AbortError") return;
+          if (error.name === "NotAllowedError") { running = false; setPlaying(false); return; }
+          media = null; started = performance.now(); setAudioFailed(true);
+        });
+      }
+      step();
+    }
+    toggle.current = switchPlay;
+    const resize = new ResizeObserver(() => show(running ? Math.min(duration, clock()) : offset));
+    resize.observe(view);
+    setAudioFailed(false); show(0); switchPlay();
+    return () => {
+      stopped = true; running = false; media?.pause();
+      cancelAnimationFrame(animation); resize.disconnect();
+      if (url) URL.revokeObjectURL(url);
+      panel.close();
+    };
+  }, [take]);
+
+  return (
+    <dialog ref={dialog} className="flight-replay" aria-labelledby="flight-replay-title"
+      onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}
+      onCancel={e => { e.preventDefault(); onClose?.(); }}>
+      <header>
+        <div><small>Kept flight</small><h2 id="flight-replay-title">{take.name}</h2></div>
+        {onClose && <button onClick={onClose} type="button">Close</button>}
+      </header>
+      <canvas ref={canvas} aria-label="Overhead replay of the recorded flight and its color trail" />
+      <footer>
+        <button onClick={() => toggle.current()} type="button">
+          {playing ? "Pause" : elapsed >= take.duration ? "Play again" : "Play"}
+        </button>
+        <span>{elapsed.toFixed(1)} / {take.duration.toFixed(1)} s · {notes} {notes === 1 ? "note" : "notes"}</span>
+      </footer>
+      <div className="replay-downloads">
+        {take.audio && <button disabled={exporting} onClick={() => void download("audio")}>{original ? "Download recording" : "Download WAV"}</button>}
+        {onClose && <button disabled={exporting} onClick={() => void download("replay")}>Download replay</button>}
+      </div>
+      {exportError && <p role="status">{exportError}</p>}
+      {(!take.audio || audioFailed) && <p>Visual replay · audio unavailable</p>}
+    </dialog>
+  );
+}
+
+export default FlightReplay;
