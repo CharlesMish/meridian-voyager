@@ -100,26 +100,38 @@ var Flight = class _Flight {
   substep(events) {
     const h = STEP, P = this.planets;
     const prev = this.pos.map((p, i) => Math.hypot(this.x - p.x, this.z - p.z));
-    let ax = this.a.ax, az = this.a.az;
     if (this.thrust) {
-      const sp = Math.hypot(this.vx, this.vz) || 1, rx = -this.vz / sp, rz = this.vx / sp;
-      ax += rx * THRUST * this.thrust;
-      az += rz * THRUST * this.thrust;
+      // Half a gravity kick, then follow the circular arc made by a lateral thruster.
+      // Rotating velocity preserves speed even when the pilot holds a turn for minutes.
+      this.vx += 0.5 * this.a.ax * h;
+      this.vz += 0.5 * this.a.az * h;
+      const speed = Math.hypot(this.vx, this.vz);
+      if (speed > 0) {
+        const halfAngle = 0.5 * h * THRUST * this.thrust / speed;
+        const sin = Math.sin(halfAngle), cos = Math.cos(halfAngle);
+        const midX = this.vx * cos - this.vz * sin;
+        const midZ = this.vx * sin + this.vz * cos;
+        const chordTime = h * (halfAngle === 0 ? 1 : sin / halfAngle);
+        this.x += midX * chordTime;
+        this.z += midZ * chordTime;
+        this.vx = midX * cos - midZ * sin;
+        this.vz = midX * sin + midZ * cos;
+      }
+    } else {
+      this.x += this.vx * h + 0.5 * this.a.ax * h * h;
+      this.z += this.vz * h + 0.5 * this.a.az * h * h;
     }
-    this.x += this.vx * h + 0.5 * ax * h * h;
-    this.z += this.vz * h + 0.5 * az * h * h;
     this.t += h;
     this.pos = P.map((p) => pathPosition(p.path, this.t));
     const a1 = { ax: 0, az: 0 };
     accel(P, this.pos, this.x, this.z, a1);
-    let bx = a1.ax, bz = a1.az;
     if (this.thrust) {
-      const sp = Math.hypot(this.vx, this.vz) || 1, rx = -this.vz / sp, rz = this.vx / sp;
-      bx += rx * THRUST * this.thrust;
-      bz += rz * THRUST * this.thrust;
+      this.vx += 0.5 * a1.ax * h;
+      this.vz += 0.5 * a1.az * h;
+    } else {
+      this.vx += 0.5 * (this.a.ax + a1.ax) * h;
+      this.vz += 0.5 * (this.a.az + a1.az) * h;
     }
-    this.vx += 0.5 * (ax + bx) * h;
-    this.vz += 0.5 * (az + bz) * h;
     this.a = a1;
     if (this.burnSteps > 0) {
       this.vx *= BURN_GAIN;

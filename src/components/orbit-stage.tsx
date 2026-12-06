@@ -422,7 +422,7 @@ export function OrbitStage() {
             <p className="hint">
               {editing
                 ? hud.blurb || "Drag a planet, or the arrow, then launch."
-                : "Hold A/D or ←/→ to steer. B burns. C changes camera."}
+                : "A/D or ←/→ to steer. Release to follow the dotted path. B burns. C changes camera."}
             </p>
           </div>
         </footer>
