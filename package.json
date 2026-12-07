@@ -11,7 +11,8 @@
   "dependencies": {
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "webm-muxer": "5.1.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

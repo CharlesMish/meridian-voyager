@@ -2,6 +2,12 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
+## Flight views demo
+
+Heavy Tide opens with the Soft Reed moon voice. Launch, then open **Scanner** for a fixed overhead map of the planets, ship heading, recent trail and the current six-second coast prediction. In Plot the mass control goes up to 6.25 for new experiments.
+
+Choose **Finish & keep**, then **Watch kept flight**. The front camera travels ahead of the rocket and faces back along its recorded path. Switch to **Overhead chart** to see the broader route. **Download replay** reopens with your selected camera and the captured audio. Browsers with compatible WebCodecs encoders also offer **Save front video** for a 24 fps WebM with recorded audio. A visual-only take exports a silent movie.
+
 ## First flight
 
 Choose **Slingshot Cascade** and press **Launch**. Hold A/D or the left/right arrow keys to steer. Touch screens have Left and Right controls. Press C or the camera button to cycle the view. **Guides** brightens the colored rings that play notes. The broken rim shows where you can hit the planet. After eight seconds without a note, the first reachable crossing on the dotted coast path gains a bright center and a halo in the planet’s color. Release the turn to follow it.
@@ -20,7 +26,7 @@ In **Plot**, drag a planet or the launch arrow. Select a planet and open **Edit*
 
 ## Keep a flight
 
-**Finish & keep** ends and saves the current run. After a crash or departure you can also choose **Keep this flight**. **Watch kept flight** draws the ship and the moving planets on an overhead chart and plays the mix captured during the run.
+**Finish & keep** ends and saves the current run. After a crash or departure you can also choose **Keep this flight**. **Watch kept flight** plays the saved route and captured mix.
 
 The browser stores one flight of up to ten minutes. A new run replaces it only when you choose the replacement action. **Download WAV** exports the captured mix as 48 kHz, 16-bit PCM. **Download replay** makes an independent HTML player with the route and audio. Browsers without recording support can keep a visual replay. If WAV decoding fails, the player offers the original recording.
 

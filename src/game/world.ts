@@ -1,3 +1,6 @@
+import { bandTexture } from "./bands";
+import { buildRocketHull } from "./rocket-hull";
+import { drawScanner } from "./scanner";
 import {
   AmbientLight,
   AdditiveBlending,
@@ -358,38 +361,6 @@ const haloFrag = /* glsl */ `
 `;
 
 // Procedural surface bands (no image files): wavy light and dark latitudes, used as a colour map.
-function bandTexture(seed: number, contrast: number) {
-  const w = 512, h = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext("2d");
-  if (!g) return null;
-  const img = g.createImageData(w, h);
-  let s = seed;
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const f = [3 + rnd() * 4, 9 + rnd() * 8, 19 + rnd() * 10];
-  const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const u = (x / w) * Math.PI * 2;
-      const v = y / h + 0.018 * Math.sin(u * 3 + y * 0.09) + 0.01 * Math.sin(u * 7 + ph[2]);
-      const band = 0.5 * Math.sin(v * f[0] * Math.PI + ph[0]) + 0.32 * Math.sin(v * f[1] * Math.PI + ph[1]) + 0.18 * Math.sin(v * f[2] * Math.PI + ph[2]);
-      const k = Math.round(255 * Math.min(1, Math.max(0, 1 - contrast * 0.5 + band * contrast * 0.5)));
-      const o = (y * w + x) * 4;
-      img.data[o] = k;
-      img.data[o + 1] = k;
-      img.data[o + 2] = k;
-      img.data[o + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  tex.wrapS = RepeatWrapping;
-  return tex;
-}
-
 // A soft round glow for the rocket's beacon.
 function glowTexture() {
   const canvas = document.createElement("canvas");
@@ -408,6 +379,7 @@ function glowTexture() {
 }
 
 export type WorldHooks = {
+  scannerCanvas?: () => HTMLCanvasElement | null;
   onHud: (snap: HudSnapshot) => void;
   onBeat: () => void;
 };
@@ -466,6 +438,7 @@ export class OrbitWorld {
   private beacon!: Sprite;
   private bands: Record<string, Texture | null> = {};
   private guides = true;
+  private nextScannerFrame = 0;
   private lastNoteTime = 0;
   private returnGlow!: Sprite;
   private best = 0;
@@ -626,7 +599,7 @@ export class OrbitWorld {
   private sampleCapture() {
     if (!this.capture) return;
     this.capture.frame({
-      x: this.system.rocket.x, z: this.system.rocket.z,
+      x: this.system.rocket.x, z: this.system.rocket.z, heading: this.system.rocket.heading,
       planets: this.system.planetPositions().map(p => [p.x, p.z]),
       color: this.takeColor, notes: this.notes,
     });
@@ -1068,43 +1041,7 @@ export class OrbitWorld {
     this.yaw.add(this.bank);
     this.yaw.scale.setScalar(1.28);
 
-    const bodyMat = this.track(new MeshStandardMaterial({ color: 0xd7dde8, metalness: 0.7, roughness: 0.28 }));
-    const noseMat = this.track(new MeshStandardMaterial({ color: 0xf6f1e8, metalness: 0.16, roughness: 0.4 }));
-    const darkMat = this.track(new MeshStandardMaterial({ color: 0x232838, metalness: 0.5, roughness: 0.42 }));
-    const copper = this.track(new MeshStandardMaterial({ color: 0xf2a65a, emissive: 0xf2a65a, emissiveIntensity: 0.18, metalness: 0.35, roughness: 0.34 }));
-    const glass = this.track(new MeshStandardMaterial({ color: 0xb7e4ff, emissive: 0x9fd4ff, emissiveIntensity: 0.85, roughness: 0.16, metalness: 0.05 }));
-
-    const body = new Mesh(this.track(new CylinderGeometry(0.36, 0.42, 1.7, 28)), bodyMat);
-    body.rotation.x = Math.PI / 2;
-    this.bank.add(body);
-
-    const nose = new Mesh(this.track(new ConeGeometry(0.36, 0.84, 28)), noseMat);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.z = 1.26;
-    this.bank.add(nose);
-
-    const collar = new Mesh(this.track(new TorusGeometry(0.38, 0.042, 10, 28)), copper);
-    collar.position.z = 0.82;
-    this.bank.add(collar);
-
-    const window = new Mesh(this.track(new SphereGeometry(0.15, 16, 12)), glass);
-    window.position.set(0, 0.26, 0.4);
-    window.scale.set(1.05, 0.82, 1.2);
-    this.bank.add(window);
-
-    const finGeo = this.track(new BoxGeometry(0.055, 0.5, 0.42));
-    finGeo.translate(0, 0.4, 0);
-    for (let i = 0; i < 3; i++) {
-      const fin = new Mesh(finGeo, darkMat);
-      fin.position.z = -0.5;
-      fin.rotation.z = (i * Math.PI * 2) / 3;
-      this.bank.add(fin);
-    }
-
-    const nozzle = new Mesh(this.track(new CylinderGeometry(0.16, 0.24, 0.26, 16)), darkMat);
-    nozzle.rotation.x = Math.PI / 2;
-    nozzle.position.z = -1.02;
-    this.bank.add(nozzle);
+    buildRocketHull(this.bank, item => this.track(item));
 
     const flameMat = this.track(
       new MeshBasicMaterial({ color: 0xffc59a, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
@@ -1478,6 +1415,11 @@ export class OrbitWorld {
       this.updatePad();
       this.updateRocket(dt);
       this.updateTrail();
+      const scanner = this.hooks.scannerCanvas?.();
+      if (scanner && preview && this.elapsed >= this.nextScannerFrame) {
+        drawScanner(scanner, this.system, preview, this.trail);
+        this.nextScannerFrame = this.elapsed + 1 / 20;
+      }
       if (preview) this.updatePreview(preview);
       else this.hidePreview();
       this.updateCamera(dt);

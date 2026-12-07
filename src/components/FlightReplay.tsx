@@ -1,3 +1,5 @@
+import { frontMovie, videoType } from "../game/flight-video";
+import { makeFrontReplay } from "../game/front-replay";
 import { useEffect, useRef, useState } from "react";
 import type { FlightTake } from "../game/flight-take";
 import "../game/replay.css";
@@ -77,31 +79,49 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
 export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const frontCanvas = useRef<HTMLCanvasElement>(null);
+  const [viewMode, setViewMode] = useState<"front" | "chart">(take.replayView ?? "front");
+  const [frontFailed, setFrontFailed] = useState(false);
+  const activeView = useRef(viewMode);
+  const refresh = useRef<() => void>(() => {});
+  useEffect(() => { activeView.current = viewMode; refresh.current(); }, [viewMode]);
   const toggle = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [notes, setNotes] = useState(0);
   const [audioFailed, setAudioFailed] = useState(false);
 
+  const movieJob = useRef<AbortController | null>(null);
+  const [movieSecond, setMovieSecond] = useState<number | null>(null);
+  useEffect(() => () => movieJob.current?.abort(), []);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [original, setOriginal] = useState(false);
-  async function download(kind: "audio" | "replay") {
+  async function download(kind: "audio" | "replay" | "movie") {
     setExporting(true);
     setExportError("");
     const name = "Meridian-" + take.name.replace(/[^a-zA-Z0-9_-]+/g, "-");
     try {
-      if (kind === "replay") saveBlob(await portableReplay(take), name + "-Replay.html");
-      else if (take.audio) {
+      if (kind === "replay") saveBlob(await portableReplay({ ...take, replayView: viewMode }), name + "-Replay.html");
+      else if (kind === "movie") {
+        if (playing) toggle.current();
+        const controller = new AbortController();
+        movieJob.current = controller;
+        setMovieSecond(0);
+        const file = await frontMovie(take,controller.signal,t => setMovieSecond(Math.floor(t)));
+        saveBlob(file, name + "-Front." + (file.type.includes("mp4") ? "mp4" : "webm"));
+      } else if (take.audio) {
         if (original) saveBlob(take.audio, name + (/mp4/i.test(take.audio.type) ? ".m4a" : ".webm"));
         else saveBlob(await wave(take.audio), name + ".wav");
       }
     } catch {
-      if (kind === "audio" && take.audio) {
+      if (kind === "movie" && movieJob.current?.signal.aborted) return;
+      if (kind === "movie") setExportError("Video recording is unavailable. Download replay to keep the front view and its soundtrack.");
+      else if (kind === "audio" && take.audio) {
         setOriginal(true);
         setExportError("WAV conversion is unavailable. You can download the original recording.");
       } else setExportError("Download failed. Please try again.");
-    } finally { setExporting(false); }
+    } finally { movieJob.current = null; setMovieSecond(null); setExporting(false); }
   }
 
   useEffect(() => {
@@ -109,7 +129,22 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
     const view = canvas.current;
     if (!panel || !view) return;
     panel.showModal();
-    const draw = makeChart(view, take);
+    const chart = makeChart(view, take);
+    let front: ReturnType<typeof makeFrontReplay> | null = null;
+    let unavailable = false;
+    function draw(time: number) {
+      if (activeView.current === "front" && frontCanvas.current && !unavailable) {
+        try {
+          front ??= makeFrontReplay(frontCanvas.current, take);
+          return front.draw(time);
+        } catch {
+          unavailable = true;
+          setFrontFailed(true);
+          setViewMode("chart");
+        }
+      }
+      return chart(time);
+    }
     const url = take.audio ? URL.createObjectURL(take.audio) : null;
     let media = url ? new Audio(url) : null;
     let running = false, stopped = false, animation = 0;
@@ -153,12 +188,16 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
     }
     toggle.current = switchPlay;
     const resize = new ResizeObserver(() => show(running ? Math.min(duration, clock()) : offset));
+    refresh.current = () => show(running ? Math.min(duration, clock()) : offset);
     resize.observe(view);
+    if (frontCanvas.current) resize.observe(frontCanvas.current);
     setAudioFailed(false); show(0); switchPlay();
     return () => {
       stopped = true; running = false; media?.pause();
       cancelAnimationFrame(animation); resize.disconnect();
       if (url) URL.revokeObjectURL(url);
+      front?.dispose();
+      refresh.current = () => {};
       panel.close();
     };
   }, [take]);
@@ -171,17 +210,25 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
         <div><small>Kept flight</small><h2 id="flight-replay-title">{take.name}</h2></div>
         {onClose && <button onClick={onClose} type="button">Close</button>}
       </header>
-      <canvas ref={canvas} aria-label="Overhead replay of the recorded flight and its color trail" />
+      <div className="replay-views" role="group" aria-label="Replay camera">
+        <button type="button" aria-pressed={viewMode === "front"} disabled={frontFailed} onClick={() => setViewMode("front")}>Front camera</button>
+        <button type="button" aria-pressed={viewMode === "chart"} onClick={() => setViewMode("chart")}>Overhead chart</button>
+      </div>
+      {frontFailed && <p role="status">Showing the overhead chart. This browser could not start the 3D replay.</p>}
+      <canvas ref={frontCanvas} hidden={viewMode !== "front"} aria-label="Front view of your rocket, its trail and the planets it passed" />
+      <canvas hidden={viewMode !== "chart"} ref={canvas} aria-label="Overhead replay of the recorded flight and its color trail" />
       <footer>
-        <button onClick={() => toggle.current()} type="button">
+        <button disabled={movieSecond !== null} onClick={() => toggle.current()} type="button">
           {playing ? "Pause" : elapsed >= take.duration ? "Play again" : "Play"}
         </button>
         <span>{elapsed.toFixed(1)} / {take.duration.toFixed(1)} s · {notes} {notes === 1 ? "note" : "notes"}</span>
       </footer>
       <div className="replay-downloads">
+        {videoType(!!take.audio) && !frontFailed && <button disabled={exporting} onClick={() => void download("movie")}>Save front video</button>}
         {take.audio && <button disabled={exporting} onClick={() => void download("audio")}>{original ? "Download recording" : "Download WAV"}</button>}
         {onClose && <button disabled={exporting} onClick={() => void download("replay")}>Download replay</button>}
       </div>
+      {movieSecond !== null && <p>Rendering front view · {movieSecond} / {Math.ceil(take.duration)} s. <button onClick={() => movieJob.current?.abort()}>Cancel</button></p>}
       {exportError && <p role="status">{exportError}</p>}
       {(!take.audio || audioFailed) && <p>Visual replay · audio unavailable</p>}
     </dialog>

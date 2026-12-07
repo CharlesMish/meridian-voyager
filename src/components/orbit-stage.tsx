@@ -4,7 +4,7 @@ import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_SHORT = ["Poles", "Waltz", "Cascade", "Binary", "Tide"];
+const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -13,7 +13,8 @@ const SCALES = [
 ] as const;
 
 const SOUNDS = [
-  ["voyage", "Voyage · cinematic"],
+  ["voyage-reed", "Voyage · soft reed"],
+  ["voyage", "Voyage · bell"],
   ["orbit", "Planet voices"],
   ["still", "Still"],
   ["quartet", "Quartet"],
@@ -74,6 +75,8 @@ function formatPeriod(period: number) {
 }
 
 export function OrbitStage() {
+  const scannerRef = useRef<HTMLCanvasElement>(null);
+  const [scanner, setScanner] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<OrbitWorld | null>(null);
   const pipRef = useRef<HTMLSpanElement>(null);
@@ -136,6 +139,7 @@ export function OrbitStage() {
     let world: OrbitWorld;
     try {
       world = new OrbitWorld(canvas, {
+        scannerCanvas: () => scannerRef.current,
         onHud: setHud,
         onBeat: () => {
           const pip = pipRef.current;
@@ -248,6 +252,10 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
+          {flying && <aside className="scanner">
+            <button type="button" className="btn" aria-expanded={scanner} onClick={() => setScanner(!scanner)}>Scanner</button>
+            {scanner && <canvas ref={scannerRef} aria-label="Fixed overhead scanner showing planets, ship heading, trail and six-second coast forecast" />}
+          </aside>}
           {editing && hud.planet && typeInfo ? (
             <aside className={`inspector ${dockRight ? "dock-right" : ""} ${inspectorOpen ? "" : "compact"}`} aria-label="Selected planet">
               <div className="inspector-tools">
@@ -279,7 +287,7 @@ export function OrbitStage() {
                 <input
                   type="range"
                   min={0.1}
-                  max={5}
+                  max={6.25}
                   step={0.05}
                   value={hud.planet.mass}
                   aria-label="Mass"

@@ -8,19 +8,24 @@ const shared = {
   legalComments: "inline", logLevel: "warning",
 };
 const replay = await build({
-  ...shared, entryPoints: ["exported-replay.tsx"], outfile: "replay.js", write: false,
+  ...shared, loader: { ".webp": "dataurl" }, entryPoints: ["exported-replay.tsx"], outfile: "replay.js", write: false,
   define: { "process.env.NODE_ENV": production, __REPLAY_JS__: '""', __REPLAY_CSS__: '""' },
 });
 function output(result, suffix) {
   return result.outputFiles.find(file => file.path.endsWith(suffix))?.text ?? "";
 }
+const notices = [];
+for (const pkg of ["react", "react-dom", "scheduler", "three", "tailwindcss", "webm-muxer"]) {
+  notices.push(pkg + "\n" + await readFile("node_modules/" + pkg + "/LICENSE", "utf8"));
+}
+const licenses = notices.join("\n\n");
 const options = {
   ...shared, entryPoints: ["main.tsx"], alias: { "@": resolve("src") },
   define: {
     "process.env.NODE_ENV": production,
     "import.meta.env.DEV": "false",
     __REPLAY_JS__: JSON.stringify(output(replay, ".js")),
-    __REPLAY_CSS__: JSON.stringify(output(replay, ".css")),
+    __REPLAY_CSS__: JSON.stringify(output(replay, ".css") + "\n/*\n" + licenses.replaceAll("*/", "* /") + "\n*/"),
   },
 };
 await mkdir("dist/assets", { recursive: true });
@@ -37,11 +42,6 @@ const styles = (await readFile("src/styles.css", "utf8"))
   .replace('@import "tailwindcss";', () => preflight)
   .replace("@theme {", ":root {");
 await writeFile("dist/assets/stage.css", styles);
-const notices = [];
-for (const pkg of ["react", "react-dom", "scheduler", "three", "tailwindcss"]) {
-  notices.push(pkg + "\n" + await readFile("node_modules/" + pkg + "/LICENSE", "utf8"));
-}
-const licenses = notices.join("\n\n");
 await writeFile("dist/THIRD-PARTY.txt", licenses);
 const head = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

@@ -41,7 +41,7 @@ function pathPosition(path, t) {
 var ringRadii = (p) => (PLANET_TYPES[p.type] || PLANET_TYPES.arp).rings.map((k) => k * p.radius);
 function setMass(p, mass) {
   const T = PLANET_TYPES[p.type] || PLANET_TYPES.arp;
-  p.mass = clamp(mass, 0.1, 5);
+  p.mass = clamp(mass, 0.1, 6.25);
   p.radius = T.radius * Math.cbrt(p.mass / T.mass);
   return p;
 }
@@ -383,6 +383,80 @@ var PRESETS = [
     pad: { x: -82, z: 60, angle: 10.5, speed: 21 }
   }
 ];
+PRESETS.unshift({
+  "name": "Heavy Tide",
+  "bpm": 80,
+  "scale": "dorian",
+  "meter": 4,
+  "sound": "voyage-reed",
+  "planets": [
+    {
+      "type": "giant",
+      "mass": 5,
+      "radius": 11.832911524481828,
+      "path": {
+        "kind": "ellipse",
+        "cx": -26,
+        "cz": 27,
+        "rx": 15,
+        "rz": 4,
+        "period": 35,
+        "phase": 130
+      }
+    },
+    {
+      "type": "chime",
+      "mass": 0.45,
+      "radius": 3.5,
+      "path": {
+        "kind": "drift",
+        "cx": 0,
+        "cz": 0,
+        "rx": 17,
+        "rz": 0,
+        "period": 28,
+        "phase": 15,
+        "bearing": -32
+      }
+    },
+    {
+      "type": "arp",
+      "mass": 5,
+      "radius": 9.939022874158859,
+      "path": {
+        "kind": "ellipse",
+        "cx": 31,
+        "cz": -28,
+        "rx": 7,
+        "rz": 13,
+        "period": -24,
+        "phase": 80
+      }
+    },
+    {
+      "type": "bass",
+      "mass": 5,
+      "radius": 9.099103137009699,
+      "path": {
+        "kind": "ellipse",
+        "cx": 36,
+        "cz": 28,
+        "rx": 9,
+        "rz": 4,
+        "period": 31,
+        "phase": 140
+      }
+    }
+  ],
+  "pad": {
+    "x": -82,
+    "z": 60,
+    "angle": 7.3,
+    "speed": 23.1
+  },
+  "blurb": "80 BPM. Launch and coast, or steer to play another line.",
+  "id": "heavy-tide"
+});
 var DEFAULT_PRESET = PRESETS[0];
 
 // meridian/browser-hygiene.ts
@@ -1920,7 +1994,7 @@ var VOYAGE_VOICES = {
   arp: { ...VOICES.arp, ratio: 1, modRatio: 3, cutoff: 1280, index: 0.72, detune: 5, level: 0.63, pan: 0.22 },
   chime: { ...VOICES.chime, ratio: 2, modRatio: 1.5, cutoff: 1950, index: 0.55, detune: 2, level: 0.31, loudness: bind2("distance", 0.95, true) }
 };
-var SOUNDS = ["voyage", "orbit", ...PATCHES.map((p) => p.id)];
+var SOUNDS = ["voyage-reed", "voyage", "orbit", ...PATCHES.map((p) => p.id)];
 var PLUCK = {
   giant: { grid: 8 },
   // a soft chord bloom
@@ -2221,14 +2295,14 @@ var MeridianOrbit = class {
     const key = this.sound + ":" + system.planets.map((p) => p.type).join(",");
     if (key === this._patchKey) return;
     this._patchKey = key;
-    if (this.sound === "orbit" || this.sound === "voyage") {
-      const voices = this.sound === "voyage" ? VOYAGE_VOICES : VOICES;
+    if (this.sound === "orbit" || (this.sound === "voyage" || this.sound === "voyage-reed")) {
+      const voices = (this.sound === "voyage" || this.sound === "voyage-reed") ? VOYAGE_VOICES : VOICES;
       const layers2 = system.planets.map((p, i) => {
         const V = voices[p.type] || voices.arp;
         return { name: ["I", "II", "III", "IV"][i], ...V, homeX: 0, homeY: 0, orbit: 0, orbitRate: 0, orbitPhase: 0 };
       });
       while (layers2.length < 4) layers2.push({ ...layers2[layers2.length - 1] || { ...VOICES.arp, name: "IV", orbit: 0, orbitRate: 0, orbitPhase: 0 }, level: 0 });
-      this._patch = { ...(this.sound === "voyage" ? VOYAGE_PATCH : ORBIT_PATCH_BASE), layers: layers2 };
+      this._patch = { ...((this.sound === "voyage" || this.sound === "voyage-reed") ? VOYAGE_PATCH : ORBIT_PATCH_BASE), layers: layers2 };
     } else this._patch = getPatch(this.sound);
     this._edit = editsFromPatch(this._patch);
     this._edit.drift = 0;
@@ -2239,7 +2313,7 @@ var MeridianOrbit = class {
     this._patchFor(system);
     const pos = system.planetPositions(), r = system.rocket, edit = this._edit;
     const ph = this.position(now).phase;
-    const voyage = this.sound === "voyage";
+    const voyage = (this.sound === "voyage" || this.sound === "voyage-reed");
     edit.layers.forEach((L, i) => {
       const p = pos[i];
       L.homeX = p ? p.x * FIELD : 0;
@@ -2346,8 +2420,12 @@ var MeridianOrbit = class {
       const steps = S.steps, deg = [9, 7, 5, 4][e.ring] ?? 4, m = S.root + 12 + steps[deg % steps.length] + 12 * Math.floor(deg / steps.length);
       const chimeLevel = vel * 10 ** (-3 / 20);
       notes = [m];
-      this._fm(when, m, { modRatio: 3.5, index: 3, indexEnd: 0.4, indexTau: 0.12, attack: 1e-3, decay: 1.8, level: 0.36 * chimeLevel, cutoff: 8e3, pan });
-      this._fm(when, m + 12, { modRatio: 1, index: 0.3, indexEnd: 0, indexTau: 0.1, attack: 1e-3, decay: 0.9, level: 0.1 * chimeLevel, cutoff: 9e3, pan: -pan });
+      if (this.sound === "voyage-reed") {
+        this._fm(when, m, { modRatio: 2, index: 0.85, indexEnd: 0.22, indexTau: 0.15, attack: 0.024, decay: 1.25, level: 0.562 * chimeLevel, cutoff: 2900, pan });
+      } else {
+        this._fm(when, m, { modRatio: 3.5, index: 3, indexEnd: 0.4, indexTau: 0.12, attack: 1e-3, decay: 1.8, level: 0.36 * chimeLevel, cutoff: 8e3, pan });
+        this._fm(when, m + 12, { modRatio: 1, index: 0.3, indexEnd: 0, indexTau: 0.1, attack: 1e-3, decay: 0.9, level: 0.1 * chimeLevel, cutoff: 9e3, pan: -pan });
+      }
     } else if (type === "bass") {
       const root = ch[0] - 12 + (e.ring === 0 ? 7 : 0);
       notes = [root];

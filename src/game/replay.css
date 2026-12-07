@@ -30,3 +30,7 @@ dialog.flight-replay canvas {
 }
 .flight-replay footer span, .flight-replay p { font-size: 0.85rem; color: #c7c8dc; font-variant-numeric: tabular-nums; }
 .replay-downloads { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+
+.replay-views { display:flex; gap:5px; margin-top:0.65rem; }
+.replay-views [aria-pressed="true"] { color:#101425; background:#e6e4ef; }
+dialog.flight-replay canvas[hidden] { display:none; }

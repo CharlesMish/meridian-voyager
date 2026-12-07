@@ -655,3 +655,8 @@ input[type="range"]::-moz-range-thumb {
   }
   .endcard > * { flex: none; }
 }
+
+.scanner { position: absolute; top: 0; left: 0; z-index: 1; width: clamp(116px, 17vmin, 184px); pointer-events: none; }
+.scanner .btn { pointer-events: auto; }
+.stage .scanner canvas { display: block; position: static; width: 100%; height: auto; aspect-ratio: 1; margin-top: 4px; border-radius: 50%; background: #090c1be8; border: 1px solid #858ba277; }
+@media (orientation:landscape) and (max-height:520px) { .scanner { width: 92px; } }
