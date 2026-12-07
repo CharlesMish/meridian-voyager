@@ -6,7 +6,7 @@ Fly a small rocket through four musical bodies. The route sets the order of the 
 
 Heavy Tide opens with the Soft Reed moon voice. Launch, then open **Scanner** for a fixed overhead map of the planets, ship heading, recent trail and the current six-second coast prediction. In Plot the mass control goes up to 6.25 for new experiments.
 
-Choose **Finish & keep**, then **Watch kept flight**. The front camera travels ahead of the rocket and faces back along its recorded path. Switch to **Overhead chart** to see the broader route. **Download replay** reopens with your selected camera and the captured audio. Browsers with compatible WebCodecs encoders also offer **Save front video** for a 24 fps WebM with recorded audio. A visual-only take exports a silent movie.
+Choose **Finish & keep**, then **Watch kept flight**. The front camera travels ahead of the rocket and faces back along its recorded path. Choose **Onboard** to look ahead from the rocket, or **Overhead chart** to see the broader route. During a live flight, press **C** once from the chase camera to fly onboard. **Download replay** reopens with your selected camera and the captured audio. Browsers with compatible WebCodecs encoders can save the front or onboard view as a 24 fps WebM with recorded audio. A visual-only take exports a silent movie.
 
 ## First flight
 
@@ -17,6 +17,8 @@ During flight, press **Space** or tap **Boost** for one half-second forward burn
 For an easier way to hear what steering does, choose **Long Tide** and coast. Fly it again and hold right for roughly a third of a second at the two-second mark. The bass enters about seven seconds earlier. The [flight comparisons](docs/flight-comparisons.md) include survival times, scheduled musical cues and reproducible controls for all five maps.
 
 ## Sound and map editing
+
+**Percussion** beside the tempo control switches the automatic hi-hat on or off, before launch or mid-flight. Planet notes keep their timing and steering still makes sound. A kept flight plays back the mix you heard while flying.
 
 Inside a planet’s outer musical ring, a low sine follows the root of the current chord. It swells toward the surface and is stronger for larger bodies. The stock Chime Moon contributes no sub. Where rings overlap, the strongest nearby body sets the level.
 

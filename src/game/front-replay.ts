@@ -1,3 +1,4 @@
+import { onboardCamera } from "./onboard";
 import * as T from "three";
 import type { FlightTake } from "./flight-take";
 import { buildRocketHull } from "./rocket-hull";
@@ -87,7 +88,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
         renderer.getContext().finish();
       }
     },
-    draw(time:number) {
+    draw(time:number, view: "front" | "onboard" = "front") {
       if(!frames.length)return 0;
       if(time<frames[index].time) index=tail=0;
       while(index+1<frames.length && frames[index+1].time<=time)index++;
@@ -99,21 +100,27 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
         if(p)body.position.set(mix(p[0],q[0]),0,mix(p[1],q[1]));});
       while(tail<index && frames[tail].time<time-9)tail++;
       ribbon.setDrawRange(tail*6,(index-tail)*6);
-      const look=angle+T.MathUtils.clamp(shortest(mix(cameraYaw[index],cameraYaw[j])-angle),-0.45,0.45);
-      const c=Math.cos(look),s=Math.sin(look);
-      camera.position.set(x+11*c-5*s,7.0,z+11*s+5*c);
-      // Lift the camera over intervening surfaces during close passes.
-      bodies3d.forEach((p,i)=>{
-        const r=take.radii[i]||1;
-        for(const f of [0.35,0.65,1]){
-          const dx=T.MathUtils.lerp(x,camera.position.x,f)-p.position.x,dz=T.MathUtils.lerp(z,camera.position.z,f)-p.position.z;
-          const h2=(r+0.4)**2-dx*dx-dz*dz;
-          if(h2>0)camera.position.y=Math.max(camera.position.y,1.15+(r*0.72+Math.sqrt(h2)-1.15)/f);
-        }
-      });
-      camera.lookAt(x,2.0,z);
       const w=size?.width ?? canvas.clientWidth,h=size?.height ?? canvas.clientHeight;
       if(w && h && (w!==width||h!==height)){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();width=w;height=h;}
+      ship.visible = view !== "onboard";
+      if (view === "onboard") {
+        onboardCamera(camera,x,z,angle);
+      } else {
+        if (camera.fov !== 47) { camera.fov=47;camera.updateProjectionMatrix(); }
+        const look=angle+T.MathUtils.clamp(shortest(mix(cameraYaw[index],cameraYaw[j])-angle),-0.45,0.45);
+        const c=Math.cos(look),s=Math.sin(look);
+        camera.position.set(x+11*c-5*s,7.0,z+11*s+5*c);
+        // Lift the camera over intervening surfaces during close passes.
+        bodies3d.forEach((p,i)=>{
+          const r=take.radii[i]||1;
+          for(const f of [0.35,0.65,1]){
+            const dx=T.MathUtils.lerp(x,camera.position.x,f)-p.position.x,dz=T.MathUtils.lerp(z,camera.position.z,f)-p.position.z;
+            const h2=(r+0.4)**2-dx*dx-dz*dz;
+            if(h2>0)camera.position.y=Math.max(camera.position.y,1.15+(r*0.72+Math.sqrt(h2)-1.15)/f);
+          }
+        });
+        camera.lookAt(x,2.0,z);
+      }
       renderer.render(scene,camera);return a.notes;
     },
     dispose(){disposed=true;assets.forEach(item=>item.dispose());renderer.dispose();renderer.forceContextLoss();}

@@ -6,7 +6,7 @@ export function videoType(withAudio: boolean) {
   return typeof VideoEncoder !== "undefined" && (!withAudio || typeof AudioEncoder !== "undefined") ? "video/webm" : "";
 }
 
-export async function frontMovie(take: FlightTake, signal: AbortSignal, progress: (value: number) => void) {
+export async function flightMovie(take: FlightTake, view: "front" | "onboard", signal: AbortSignal, progress: (value: number) => void) {
   const width = 864, height = 486, fps = 24, sampleRate = 48000;
   const videoConfig: VideoEncoderConfig = {codec:"vp8",width,height,bitrate:2800000,framerate:fps,latencyMode:"realtime"};
   if (!videoType(!!take.audio) || !(await VideoEncoder.isConfigSupported(videoConfig)).supported) throw new Error("Video encoder unavailable.");
@@ -35,7 +35,7 @@ export async function frontMovie(take: FlightTake, signal: AbortSignal, progress
     for(let i=0;i<total;i++) {
       signal.throwIfAborted(); if(failure)throw failure;
       const t=i/fps, end=Math.min(take.duration,(i+1)/fps);
-      front.draw(t);
+      front.draw(t,view);
       const frame=new VideoFrame(canvas,{timestamp:Math.round(t*1e6),duration:Math.max(1,Math.round((end-t)*1e6))});
       try {video.encode(frame,{keyFrame:i%(2*fps)===0});} finally{frame.close();}
       while(audio && decoded && cursor<Math.round(end*sampleRate) && cursor<audioLength) {

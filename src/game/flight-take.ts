@@ -9,7 +9,7 @@ export type FlightFrame = {
 };
 
 export type FlightTake = {
-  replayView?: "front" | "chart";
+  replayView?: "front" | "chart" | "onboard";
   name: string;
   types: string[];
   radii: number[];

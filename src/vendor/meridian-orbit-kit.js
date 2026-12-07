@@ -2051,6 +2051,7 @@ var MeridianOrbit = class {
     this.idleLevel = o.idleLevel ?? 0.32;
     this.flightLevel = o.flightLevel ?? 0.64;
     this.muted = false;
+    this.percussion = true;
     this.listeners = /* @__PURE__ */ new Set();
     this.ctx = null;
     this.mode = "edit";
@@ -2176,6 +2177,9 @@ var MeridianOrbit = class {
     conv.connect(out);
     dSend.connect(rSend);
     this.bus = bus;
+    this.percussionBus = ac.createGain();
+    this.percussionBus.gain.value = this.percussion ? 1 : 0;
+    this.percussionBus.connect(bus);
     this._delay = { dl, dr, send: dSend };
     this._setDelayTime();
     this.curve = shaperCurve();
@@ -2197,6 +2201,10 @@ var MeridianOrbit = class {
   set volume(v) {
     this._volume = clamp3(+v, 0, 1.5);
     if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this._volume, this.now(), 0.03);
+  }
+  setPercussion(enabled) {
+    this.percussion = !!enabled;
+    if (this.percussionBus) this.percussionBus.gain.setTargetAtTime(this.percussion ? 1 : 0, this.now(), 0.008);
   }
   setMuted(m) {
     this.muted = !!m;
@@ -2509,7 +2517,7 @@ var MeridianOrbit = class {
     };
   }
   _hat(t, level, freq, pan) {
-    this._noise(t, { type: "highpass", freq, q: 0.7, level, decay: 0.045, pan });
+    this._noise(t, { type: "highpass", freq, q: 0.7, level, decay: 0.045, pan, dest: this.percussionBus });
   }
   _puff(t, side) {
     const ch = this.chord(t), m = side < 0 ? ch[1] + 12 : ch[ch.length - 1] + 12;

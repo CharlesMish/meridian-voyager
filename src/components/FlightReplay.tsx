@@ -1,4 +1,4 @@
-import { frontMovie, videoType } from "../game/flight-video";
+import { flightMovie, videoType } from "../game/flight-video";
 import { makeFrontReplay } from "../game/front-replay";
 import { useEffect, useRef, useState } from "react";
 import type { FlightTake } from "../game/flight-take";
@@ -80,7 +80,7 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frontCanvas = useRef<HTMLCanvasElement>(null);
-  const [viewMode, setViewMode] = useState<"front" | "chart">(take.replayView ?? "front");
+  const [viewMode, setViewMode] = useState<"front" | "chart" | "onboard">(take.replayView ?? "front");
   const [frontFailed, setFrontFailed] = useState(false);
   const activeView = useRef(viewMode);
   const refresh = useRef<() => void>(() => {});
@@ -108,15 +108,16 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
         const controller = new AbortController();
         movieJob.current = controller;
         setMovieSecond(0);
-        const file = await frontMovie(take,controller.signal,t => setMovieSecond(Math.floor(t)));
-        saveBlob(file, name + "-Front." + (file.type.includes("mp4") ? "mp4" : "webm"));
+        const camera = viewMode === "onboard" ? "onboard" : "front";
+        const file = await flightMovie(take,camera,controller.signal,t => setMovieSecond(Math.floor(t)));
+        saveBlob(file, name + (camera === "onboard" ? "-Onboard." : "-Front.") + (file.type.includes("mp4") ? "mp4" : "webm"));
       } else if (take.audio) {
         if (original) saveBlob(take.audio, name + (/mp4/i.test(take.audio.type) ? ".m4a" : ".webm"));
         else saveBlob(await wave(take.audio), name + ".wav");
       }
     } catch {
       if (kind === "movie" && movieJob.current?.signal.aborted) return;
-      if (kind === "movie") setExportError("Video recording is unavailable. Download replay to keep the front view and its soundtrack.");
+      if (kind === "movie") setExportError("Video recording is unavailable. Download replay to keep the selected view and its soundtrack.");
       else if (kind === "audio" && take.audio) {
         setOriginal(true);
         setExportError("WAV conversion is unavailable. You can download the original recording.");
@@ -133,10 +134,10 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
     let front: ReturnType<typeof makeFrontReplay> | null = null;
     let unavailable = false;
     function draw(time: number) {
-      if (activeView.current === "front" && frontCanvas.current && !unavailable) {
+      if (activeView.current !== "chart" && frontCanvas.current && !unavailable) {
         try {
           front ??= makeFrontReplay(frontCanvas.current, take);
-          return front.draw(time);
+          return front.draw(time, activeView.current);
         } catch {
           unavailable = true;
           setFrontFailed(true);
@@ -212,10 +213,11 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
       </header>
       <div className="replay-views" role="group" aria-label="Replay camera">
         <button type="button" aria-pressed={viewMode === "front"} disabled={frontFailed} onClick={() => setViewMode("front")}>Front camera</button>
+        <button type="button" aria-pressed={viewMode === "onboard"} disabled={frontFailed} onClick={() => setViewMode("onboard")}>Onboard</button>
         <button type="button" aria-pressed={viewMode === "chart"} onClick={() => setViewMode("chart")}>Overhead chart</button>
       </div>
       {frontFailed && <p role="status">Showing the overhead chart. This browser could not start the 3D replay.</p>}
-      <canvas ref={frontCanvas} hidden={viewMode !== "front"} aria-label="Front view of your rocket, its trail and the planets it passed" />
+      <canvas ref={frontCanvas} hidden={viewMode === "chart"} aria-label={viewMode === "onboard" ? "Looking ahead from the rocket" : "Front view of the rocket and its trail"} />
       <canvas hidden={viewMode !== "chart"} ref={canvas} aria-label="Overhead replay of the recorded flight and its color trail" />
       <footer>
         <button disabled={movieSecond !== null} onClick={() => toggle.current()} type="button">
@@ -224,11 +226,11 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
         <span>{elapsed.toFixed(1)} / {take.duration.toFixed(1)} s · {notes} {notes === 1 ? "note" : "notes"}</span>
       </footer>
       <div className="replay-downloads">
-        {videoType(!!take.audio) && !frontFailed && <button disabled={exporting} onClick={() => void download("movie")}>Save front video</button>}
+        {videoType(!!take.audio) && !frontFailed && <button disabled={exporting} onClick={() => void download("movie")}>Save {viewMode === "onboard" ? "onboard" : "front"} video</button>}
         {take.audio && <button disabled={exporting} onClick={() => void download("audio")}>{original ? "Download recording" : "Download WAV"}</button>}
         {onClose && <button disabled={exporting} onClick={() => void download("replay")}>Download replay</button>}
       </div>
-      {movieSecond !== null && <p>Rendering front view · {movieSecond} / {Math.ceil(take.duration)} s. <button onClick={() => movieJob.current?.abort()}>Cancel</button></p>}
+      {movieSecond !== null && <p>Rendering video · {movieSecond} / {Math.ceil(take.duration)} s. <button onClick={() => movieJob.current?.abort()}>Cancel</button></p>}
       {exportError && <p role="status">{exportError}</p>}
       {(!take.audio || audioFailed) && <p>Visual replay · audio unavailable</p>}
     </dialog>

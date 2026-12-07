@@ -33,6 +33,7 @@ const TYPES = [
 
 const CAMERA_LABEL: Record<HudSnapshot["camera"], string> = {
   chase: "Chase",
+  onboard: "Onboard",
   overview: "Overview",
   flyby: "Flyby",
 };
@@ -43,6 +44,7 @@ const INITIAL: HudSnapshot = {
   camera: "overview",
   boostState: "ready",
   muted: false,
+  percussion: true,
   bpm: 100,
   scale: "lydian",
   sound: "voyage",
@@ -219,6 +221,10 @@ export function OrbitStage() {
               title="Show bright musical rings, dashed collision rims, and the first reachable note after eight quiet seconds"
               onClick={() => { world()?.setGuides(!guides); setGuides(!guides); }}>
               Guides
+            </button>
+            <button type="button" className="btn" aria-pressed={hud.percussion}
+              title="Toggle the automatic beat percussion" onClick={() => world()?.togglePercussion()}>
+              Percussion
             </button>
             <label className="field tempo">
               <span>Tempo <b>{Math.round(hud.bpm)}</b></span>

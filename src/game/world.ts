@@ -1,3 +1,4 @@
+import { onboardCamera } from "./onboard";
 import { bandTexture } from "./bands";
 import { buildRocketHull } from "./rocket-hull";
 import { drawScanner } from "./scanner";
@@ -69,7 +70,7 @@ const TRAIL_MAX = 480;
 const PREVIEW_MAX = 420;
 const MARKER_MAX = 96;
 
-export type CameraMode = "chase" | "overview" | "flyby";
+export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   mode: "edit" | "flight" | "crashed" | "lost";
@@ -77,6 +78,7 @@ export type HudSnapshot = {
   camera: CameraMode;
   boostState: "ready" | "burning" | "inside" | "spent";
   muted: boolean;
+  percussion: boolean;
   bpm: number;
   scale: string;
   sound: string;
@@ -147,6 +149,8 @@ type SoundLike = {
   setSound: (s: string) => void;
   setMusic: (m: unknown) => void;
   setMuted: (m: boolean) => void;
+  percussion: boolean;
+  setPercussion: (enabled: boolean) => void;
   on: (fn: (e: SoundEvent) => void) => void;
   now: () => number;
   position: () => { bar: number; inBar: number };
@@ -693,9 +697,14 @@ export class OrbitWorld {
     this.hudForce = true;
   }
 
+  togglePercussion() {
+    this.sound.setPercussion(!this.sound.percussion);
+    this.hudForce = true;
+  }
+
   cycleCamera() {
     if (this.system.mode === "edit") return;
-    const order: CameraMode[] = ["chase", "overview", "flyby"];
+    const order: CameraMode[] = ["chase", "onboard", "overview", "flyby"];
     const i = order.indexOf(this.cameraMode);
     this.cameraMode = order[(i + 1) % order.length];
     this.hudForce = true;
@@ -1770,6 +1779,13 @@ export class OrbitWorld {
     // After a crash or a drift-away, hold the moment briefly, then pull back to show the whole coloured trail.
     const ended = (this.system.mode === "crashed" || this.system.mode === "lost") && this.elapsed - this.endAt > 1.4;
     const mode = this.system.mode === "edit" || ended ? "overview" : this.cameraMode;
+    const leavingOnboard = !this.yaw.visible;
+    this.yaw.visible = mode !== "onboard";
+    if (mode === "onboard") {
+      onboardCamera(this.camera, rocket.x, rocket.z, MathUtils.degToRad(rocket.heading));
+      this.camRoll = this.viewShift = 0;
+      return;
+    }
     if (mode === "overview") {
       this.camera.fov = portrait ? 52 : 42;
       if (!this.drag) this.fitOverview(portrait);   // hold the frame still while something is being dragged
@@ -1813,7 +1829,7 @@ export class OrbitWorld {
     if (Math.abs(this.viewShift) > 1e-3) this.camera.setViewOffset(cw, ch, 0, (this.viewShift * ch) / 2, cw, ch);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
-    const k = 1 - Math.exp(-dt * 3.15);
+    const k = leavingOnboard ? 1 : 1 - Math.exp(-dt * 3.15);
     this.camPos.lerp(this.desiredPos, k);
     this.lookPos.lerp(this.desiredLook, k);
     // Keep the camera outside every planet and its atmosphere.
@@ -1937,6 +1953,7 @@ export class OrbitWorld {
       camera: this.cameraMode,
       boostState: this.system.boostState,
       muted: this.muted,
+      percussion: this.sound.percussion,
       bpm: this.sound.bpm,
       scale: this.sound.scale,
       sound: this.sound.sound,
