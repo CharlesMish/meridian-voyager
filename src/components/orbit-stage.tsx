@@ -212,7 +212,7 @@ export function OrbitStage() {
               {hud.muted ? "Unmute" : "Mute"}
             </button>
             <button type="button" className="btn" aria-pressed={guides}
-              title="Brighten the musical rings and show dashed collision rims"
+              title="Show bright musical rings, dashed collision rims, and the first reachable note after eight quiet seconds"
               onClick={() => { world()?.setGuides(!guides); setGuides(!guides); }}>
               Guides
             </button>

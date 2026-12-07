@@ -466,6 +466,8 @@ export class OrbitWorld {
   private beacon!: Sprite;
   private bands: Record<string, Texture | null> = {};
   private guides = true;
+  private lastNoteTime = 0;
+  private returnGlow!: Sprite;
   private best = 0;
   private newBest = false;
   private capture: FlightCapture | null = null;
@@ -604,6 +606,8 @@ export class OrbitWorld {
     this.endPlanet = null;
     this.endName = null;
     this.system.launch();
+    this.lastNoteTime = 0;
+    this.pendingNotes.length = 0;
     this.canvas.focus({ preventScroll: true });
     this.takeColor = "#c5c8f0";
     this.capture = new FlightCapture(
@@ -1178,6 +1182,14 @@ export class OrbitWorld {
     for (let i = 0; i < MARKER_MAX; i++) this.markers.setColorAt(i, blank);
     this.scene.add(this.markers);
 
+    const returnMat = this.track(new SpriteMaterial({
+      map: this.beacon.material.map, transparent: true, depthWrite: false,
+      blending: AdditiveBlending, sizeAttenuation: false, toneMapped: false,
+    }));
+    this.returnGlow = new Sprite(returnMat);
+    this.returnGlow.visible = false;
+    this.scene.add(this.returnGlow);
+
     this.crashRing = new Mesh(
       this.track(new TorusGeometry(1.5, 0.07, 12, 40)),
       this.track(new MeshBasicMaterial({ color: 0xffb4a2, transparent: true, opacity: 0.9, toneMapped: false })),
@@ -1448,6 +1460,7 @@ export class OrbitWorld {
       const events = dt > 0 ? this.system.step(dt) : [];
       this.sound.update(this.system, events);
       for (const event of events) {
+        if (event.type === "ring" && this.sound.ctx?.state !== "running") this.lastNoteTime = this.system.t;
         if (event.type === "crash") {
           this.endPlanet = event.planet ?? null;
           this.endName = this.endPlanet != null ? TYPES[this.system.planets[this.endPlanet]?.type]?.name ?? null : null;
@@ -1500,6 +1513,7 @@ export class OrbitWorld {
         note.armed = false;
         note.life = 1;
         this.notes += 1;
+        this.lastNoteTime = this.system.t;
         this.hudForce = true;
         if (note.planet >= 0 && note.planet < 4) {
           this.notePulse[note.planet] = 1;
@@ -1737,6 +1751,7 @@ export class OrbitWorld {
     this.previewLine.visible = false;
     this.previewPoints.visible = false;
     this.markers.count = 0;
+    this.returnGlow.visible = false;
     this.crashRing.visible = false;
     this.crashOrb.visible = false;
   }
@@ -1769,15 +1784,26 @@ export class OrbitWorld {
 
     const rings = preview.rings;
     const count = Math.min(rings.length, MARKER_MAX);
+    const quietSeconds = this.system.t - this.lastNoteTime;
+    const returning = this.guides && this.system.mode === "flight" && quietSeconds >= 8 && count > 0;
+    this.returnGlow.visible = returning;
     for (let i = 0; i < count; i++) {
       const ring = rings[i];
       const planet = this.system.planets[ring.planet];
       this.dummy.position.set(ring.x, 0.85, ring.z);
-      this.dummy.scale.setScalar(1);
+      this.tmp.set(TYPES[planet?.type ?? "arp"]?.color ?? "#ffffff");
+      const highlight = returning && i === 0;
+      if (highlight) {
+        this.returnGlow.position.copy(this.dummy.position);
+        this.returnGlow.material.color.copy(this.tmp);
+        this.returnGlow.material.opacity = 0.85;
+        this.returnGlow.scale.setScalar(0.032);
+        this.tmp.lerp(this.white, 0.72);
+      }
+      this.dummy.scale.setScalar(highlight ? 1.8 : 1);
       this.dummy.rotation.set(0, 0, 0);
       this.dummy.updateMatrix();
       this.markers.setMatrixAt(i, this.dummy.matrix);
-      this.tmp.set(TYPES[planet?.type ?? "arp"]?.color ?? "#ffffff");
       this.markers.setColorAt(i, this.tmp);
     }
     this.markers.count = count;

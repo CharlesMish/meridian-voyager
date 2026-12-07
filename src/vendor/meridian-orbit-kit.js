@@ -2024,6 +2024,12 @@ var MeridianOrbit = class {
   dispose() {
     clearInterval(this._timer);
     this._unlock?.();
+    if (this.planetSine) {
+      this.planetSine.stop();
+      this.planetSine.disconnect();
+      this.planetGain.disconnect();
+      this.planetSine = null;
+    }
     this.engine?.dispose();
     this.ctx = null;
   }
@@ -2052,6 +2058,14 @@ var MeridianOrbit = class {
     tail.disconnect();
     tail.connect(out);
     this.out = out;
+    this.planetSine = ac.createOscillator();
+    this.planetGain = ac.createGain();
+    this.planetGain.gain.value = 0;
+    this.lastPlanetLevel = 0;
+    this.lastPlanetNote = null;
+    this.planetSine.connect(this.planetGain);
+    this.planetGain.connect(out);
+    this.planetSine.start();
     const bus = ac.createGain();
     bus.gain.value = 1;
     const dry = ac.createGain();
@@ -2249,9 +2263,35 @@ var MeridianOrbit = class {
       if (k >= 1) this._swell = null;
     }
     this._lastMaster = master;
+    this._planetBass(system, pos, r, notes[0], master, now);
     const frame = computeSound({ patch: this._patch, edit, stoneX: r.x * FIELD, stoneY: r.z * FIELD, motionTime: 0, notes, sampleRate: this.ctx.sampleRate, master, home: null });
     this.engine.sync(notes, frame.layers, frame.patch, frame.master, frame.brightnessTrack);
     this.live = frame.live;
+  }
+  _planetBass(system, positions, rocket, root, master, now) {
+    let amount = 0;
+    if (this.mode === "flight") {
+      for (let i = 0; i < positions.length; i++) {
+        const { radius, type } = system.planets[i];
+        const size = clamp3((radius - 3.5) / 7, 0, 1);
+        const rings = (PLANET_TYPES[type] || PLANET_TYPES.arp).rings;
+        const outer = radius * rings[rings.length - 1];
+        const distance = Math.hypot(rocket.x - positions[i].x, rocket.z - positions[i].z);
+        const near = clamp3((outer - distance) / (outer - radius), 0, 1);
+        // Overlapping planets share one fundamental, so the low end stays bounded.
+        amount = Math.max(amount, size * near * near * (3 - 2 * near));
+      }
+    }
+    const bassNote = 27 + ((root - 27) % 12 + 12) % 12;
+    if (bassNote !== this.lastPlanetNote) {
+      this.planetSine.frequency.setTargetAtTime(hz(bassNote), now, 0.045);
+      this.lastPlanetNote = bassNote;
+    }
+    const level = 0.30 * master * amount;
+    if (level !== this.lastPlanetLevel) {
+      this.planetGain.gain.setTargetAtTime(level, now, 0.09);
+      this.lastPlanetLevel = level;
+    }
   }
   // Gravity and speed beyond what Meridian already does: deep wells send more to the delay.
   _expression(system) {

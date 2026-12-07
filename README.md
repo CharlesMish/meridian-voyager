@@ -4,13 +4,15 @@ Fly a small rocket through four musical bodies. The route sets the order of the 
 
 ## First flight
 
-Choose **Slingshot Cascade** and press **Launch**. Hold A/D or the left/right arrow keys to steer. Touch screens have Left and Right controls. Press C or the camera button to cycle the view. **Guides** brightens the colored rings that play notes. The broken rim shows where you can hit the planet.
+Choose **Slingshot Cascade** and press **Launch**. Hold A/D or the left/right arrow keys to steer. Touch screens have Left and Right controls. Press C or the camera button to cycle the view. **Guides** brightens the colored rings that play notes. The broken rim shows where you can hit the planet. After eight seconds without a note, the first reachable crossing on the dotted coast path gains a bright center and a halo in the planet’s color. Release the turn to follow it.
 
 During flight, press **Space** or tap **Boost** for one half-second forward burn. In empty space it adds 5% to your speed. To earn the next burn, cross into a planet’s innermost musical ring and make it back out. The projected path accounts for a burn as it happens.
 
 For an easier way to hear what steering does, choose **Long Tide** and coast. Fly it again and hold right for roughly a third of a second at the two-second mark. The bass enters about seven seconds earlier. The [flight comparisons](docs/flight-comparisons.md) include survival times, scheduled musical cues and reproducible controls for all five maps.
 
 ## Sound and map editing
+
+Inside a planet’s outer musical ring, a low sine follows the root of the current chord. It swells toward the surface and is stronger for larger bodies. The stock Chime Moon contributes no sub. Where rings overlap, the strongest nearby body sets the level.
 
 **Voyage · cinematic** opens Four Poles, Slingshot Cascade and Long Tide. It gives those maps slower, sustained voices whose harmonics change as you approach. On Cascade, a high E carries across four chords while the rings play the pitches of your route. Choose **Planet voices** under **Voices** to compare the original mix on the same map.
 
