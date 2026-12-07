@@ -2,7 +2,8 @@ import { onboardCamera } from "./onboard";
 import * as T from "three";
 import type { FlightTake } from "./flight-take";
 import { buildRocketHull } from "./rocket-hull";
-import { bandTexture } from "./bands";
+import { bandTexture, craterTexture } from "./bands";
+import { KEY_POS, arpRingMaterial, atmosphereMaterial, crystalGeometry, crystalMaterial, noteRingMaterial } from "./planet-materials";
 import dust from "../assets/galactic-dust.webp";
 import surface from "../assets/bass-photosphere.webp";
 
@@ -26,30 +27,59 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   const load = new T.TextureLoader(manager);
   own(load.load(dust, t => { if (!disposed) { t.colorSpace = T.SRGBColorSpace; t.mapping = T.EquirectangularReflectionMapping; scene.background = t; } }));
   const red = own(load.load(surface)); red.colorSpace = T.SRGBColorSpace;
-  const stripes = bandTexture(31, 0.4); if (stripes) own(stripes);
+  const maps: Record<string, T.Texture | null> = {
+    giant: bandTexture(911, 0.42), arp: bandTexture(377, 0.22), chime: craterTexture(4241), bass: red,
+  };
+  for (const map of Object.values(maps)) if (map) own(map);
   scene.add(new T.HemisphereLight(0xe6edff, 0x7e6377, 1.65));
-  const sun = new T.DirectionalLight(0xffebcc, 2.25); sun.position.set(-25,45,32); scene.add(sun);
+  const sun = new T.DirectionalLight(0xffebcc, 2.25); sun.position.copy(KEY_POS); scene.add(sun);
   const camera = new T.PerspectiveCamera(47, 1, 0.1, 1300);
   const ship = new T.Group(); buildRocketHull(ship, own); ship.scale.setScalar(1.28); scene.add(ship);
+  const sphere = own(new T.SphereGeometry(1, 48, 32));
+  const guide = own(new T.RingGeometry(0.937, 1.063, 128));
+  const white = new T.Color(0xffffff);
   const bodies3d = take.types.map((type, i) => {
-    const [color,rings] = bodies[type] || bodies.chime, radius = take.radii[i] || 1;
-    const group = new T.Group(), map = type === "bass" ? red : type === "giant" ? stripes : null;
-    const planet = new T.Mesh(own(new T.SphereGeometry(radius,40,28)),
-      own(new T.MeshStandardMaterial({color,map,emissive:color,emissiveIntensity:0.10,roughness:0.62})));
-    planet.position.y = radius * 0.72; group.add(planet);
+    const [color, rings] = bodies[type] || bodies.chime;
+    const radius = take.radii[i] || 1;
+    const group = new T.Group();
+    const planet = new T.Mesh(sphere, own(new T.MeshStandardMaterial({
+      color, map: maps[type], emissive: color, emissiveIntensity: 0.10, roughness: 0.62,
+    })));
+    planet.position.y = radius * 0.72;
+    planet.scale.setScalar(radius);
+    group.add(planet);
+
+    const atmosphere = own(atmosphereMaterial());
+    atmosphere.uniforms.uColor.value.set(color);
+    atmosphere.uniforms.uBody.value = radius;
+    atmosphere.uniforms.uFalloff.value = type === "bass" ? 2.6 : 4.2;
+    const halo = new T.Mesh(sphere, atmosphere);
+    halo.scale.setScalar(type === "bass" ? 1.62 : 1.4);
+    planet.add(halo);
+
     if (type === "arp") {
-      const belt = new T.Mesh(own(new T.RingGeometry(radius*1.32,radius*1.75,80)),
-        own(new T.MeshBasicMaterial({color,side:T.DoubleSide,transparent:true,opacity:0.53})));
-      belt.rotation.x = 1; planet.add(belt);
+      const material = own(arpRingMaterial());
+      material.uniforms.uBody.value = radius;
+      material.uniforms.uColor.value.set(color);
+      const belt = new T.Mesh(own(new T.RingGeometry(1.34, 2.08, 160, 4)), material);
+      belt.rotation.x = 0.62;
+      planet.add(belt);
     }
-    if (type === "chime") planet.add(new T.LineSegments(own(new T.EdgesGeometry(own(new T.IcosahedronGeometry(radius*1.08,1)))),
-      own(new T.LineBasicMaterial({color:0xf0e4ff,transparent:true,opacity:0.52}))));
+    if (type === "chime") {
+      const material = own(crystalMaterial());
+      material.uniforms.uColor.value.set(color).lerp(white, 0.35);
+      planet.add(new T.Mesh(own(crystalGeometry()), material));
+    }
     for (const factor of rings) {
-      const ring = new T.Mesh(own(new T.RingGeometry(radius*factor-0.09,radius*factor+0.09,128)),
-        own(new T.MeshBasicMaterial({color,side:T.DoubleSide,transparent:true,opacity:0.52,depthWrite:false})));
-      ring.rotation.x=-Math.PI/2;group.add(ring);
+      const ring = new T.Mesh(guide, own(noteRingMaterial(color, false)));
+      ring.scale.setScalar(radius * factor);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      ring.renderOrder = 1;
+      group.add(ring);
     }
-    scene.add(group);return group;
+    scene.add(group);
+    return { group, planet };
   });
   const frames = take.frames;
   // Unwrap headings before smoothing the camera. Recorded positions supply headings for older takes.
@@ -97,7 +127,8 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
       const x=mix(a.x,b.x),z=mix(a.z,b.z),angle=mix(yaw[index],yaw[j]);
       ship.position.set(x,1.15,z);ship.rotation.y=Math.PI/2-angle;
       bodies3d.forEach((body,i)=>{const p=a.planets[i],q=b.planets[i]||p;
-        if(p)body.position.set(mix(p[0],q[0]),0,mix(p[1],q[1]));});
+        if(p)body.group.position.set(mix(p[0],q[0]),0,mix(p[1],q[1]));
+        body.planet.rotation.y = time * (0.22 + i * 0.05);});
       while(tail<index && frames[tail].time<time-9)tail++;
       ribbon.setDrawRange(tail*6,(index-tail)*6);
       const w=size?.width ?? canvas.clientWidth,h=size?.height ?? canvas.clientHeight;
@@ -111,7 +142,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
         const c=Math.cos(look),s=Math.sin(look);
         camera.position.set(x+11*c-5*s,7.0,z+11*s+5*c);
         // Lift the camera over intervening surfaces during close passes.
-        bodies3d.forEach((p,i)=>{
+        bodies3d.forEach(({group:p},i)=>{
           const r=take.radii[i]||1;
           for(const f of [0.35,0.65,1]){
             const dx=T.MathUtils.lerp(x,camera.position.x,f)-p.position.x,dz=T.MathUtils.lerp(z,camera.position.z,f)-p.position.z;

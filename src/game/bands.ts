@@ -30,3 +30,50 @@ export function bandTexture(seed: number, contrast: number) {
   tex.wrapS = RepeatWrapping;
   return tex;
 }
+
+// The Chime Moon's surface (no image files): pale, softly mottled ground with shallow craters, drawn on
+// an equirectangular map with each crater widened towards the poles so it stays round on the sphere.
+export function craterTexture(seed: number) {
+  const w = 512, h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  if (!g) return null;
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = "rgb(214,214,214)";
+  g.fillRect(0, 0, w, h);
+  // broad mottling: large, faint light and dark patches
+  for (let i = 0; i < 70; i++) {
+    const y = rnd() * h, lat = (y / h - 0.5) * Math.PI, r = 18 + rnd() * 46, stretch = 1 / Math.max(0.25, Math.cos(lat));
+    const x = rnd() * w, tone = rnd() < 0.5 ? "120,120,120" : "255,255,255";
+    for (const dx of [-w, 0, w]) {
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      grad.addColorStop(0, `rgba(${tone},0.10)`);
+      grad.addColorStop(1, `rgba(${tone},0)`);
+      g.save(); g.translate(x + dx, y); g.scale(stretch, 1); g.fillStyle = grad; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  }
+  // craters: a darker floor, a lit rim on the upper edge and a soft shadow on the lower
+  for (let i = 0; i < 150; i++) {
+    const y = 10 + rnd() * (h - 20), lat = (y / h - 0.5) * Math.PI, r = 1.5 + Math.pow(rnd(), 2.6) * 15, stretch = 1 / Math.max(0.3, Math.cos(lat));
+    const x = rnd() * w;
+    for (const dx of [-w, 0, w]) {
+      g.save(); g.translate(x + dx, y); g.scale(stretch, 1);
+      const floor = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      floor.addColorStop(0, "rgba(90,90,90,0.30)");
+      floor.addColorStop(0.75, "rgba(110,110,110,0.20)");
+      floor.addColorStop(1, "rgba(110,110,110,0)");
+      g.fillStyle = floor; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+      g.lineWidth = Math.max(0.8, r * 0.16);
+      g.strokeStyle = "rgba(255,255,255,0.32)"; g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      g.strokeStyle = "rgba(70,70,70,0.22)"; g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 0.1, Math.PI * 0.9); g.stroke();
+      g.restore();
+    }
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.wrapS = RepeatWrapping;
+  return tex;
+}
