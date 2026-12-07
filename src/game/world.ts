@@ -169,6 +169,8 @@ type PlanetViz = {
   bodyMat: MeshStandardMaterial;
   halo: Mesh;
   haloMat: ShaderMaterial;
+  ringMat: ShaderMaterial;
+  crystalMat: ShaderMaterial;
   rings: Mesh[];
   ringMats: ShaderMaterial[];
   clearance: Mesh<RingGeometry, ShaderMaterial>;
@@ -185,6 +187,9 @@ type PlanetViz = {
 type Disposable = { dispose: () => void };
 
 const TYPES = PLANET_TYPES as Record<string, TypeInfo>;
+/** Direction towards the key light (see buildLights): atmospheres, the ring and the crystal are lit from it. */
+const KEY_POS = new Vector3(-48, 92, 36);
+const KEY_DIR = KEY_POS.clone().normalize();
 const PRESET_LIST = PRESETS as PresetLike[];
 
 function lenForSpeed(speed: number) {
@@ -257,23 +262,43 @@ const groundFrag = /* glsl */ `
   }
 `;
 
-// The continuous note ring and the broken collision rim share the same antialiased
-// profile. Pixel derivatives keep the distant core visible without a bloom pass.
+// The continuous note ring and the broken collision rim share the same antialiased profile. Widths are in
+// world units, so every ring has the same line weight whatever its radius; pixel derivatives keep a distant
+// core at least about two pixels wide without a bloom pass, and a ring passing right under the camera softens.
+const guideVert = /* glsl */ `
+  varying vec2 vP;
+  varying float vScale;
+  varying float vDist;
+  void main() {
+    vP = position.xy;
+    vScale = length((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vDist = distance(cameraPosition, world.xyz);
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
 const guideFrag = /* glsl */ `
   varying vec2 vP;
+  varying float vScale;
+  varying float vDist;
   uniform vec3 uColor;
   uniform float uStrength;
   uniform float uGlow;
   uniform float uDashed;
   void main() {
-    float d = abs(length(vP) - 1.0);
-    float px = max(0.003, fwidth(length(vP)));
-    float core = 1.0 - smoothstep(0.003, 0.007 + px * 0.8, d);
-    float halo = exp(-d * 65.0) * (1.0 - smoothstep(0.045, 0.06, d));
+    float r = length(vP);
+    float d = abs(r - 1.0) * vScale;
+    float px = max(1e-4, fwidth(r) * vScale);
+    float half_ = max(0.075, px * 0.9);
+    float core = 1.0 - smoothstep(half_, half_ + px * 1.3, d);
+    float halo = exp(-d / 0.5) * (1.0 - smoothstep(1.2, 1.9, d));
     float arc = atan(vP.y, vP.x) * (16.0 / 6.2831853);
     float gap = smoothstep(-0.30, 0.15, cos(arc * 6.2831853));
-    float alpha = (core * uStrength + halo * uGlow) * mix(1.0, gap, uDashed);
-    gl_FragColor = vec4(uColor, min(1.0, alpha));
+    float near = mix(0.4, 1.0, smoothstep(5.0, 18.0, vDist));
+    float alpha = (core * uStrength + halo * uGlow) * mix(1.0, gap, uDashed) * near;
+    vec3 col = mix(uColor, vec3(1.0), core * 0.22 * uStrength);
+    gl_FragColor = vec4(col, min(1.0, alpha));
     #include <colorspace_fragment>
   }
 `;
@@ -332,15 +357,19 @@ const ribbonFrag = /* glsl */ `
   }
 `;
 
-// Atmospheres: a rim glow on the sphere's front faces only. Clear in the middle, bright at the limb,
-// and invisible from inside (the old back-face halo tinted the whole screen when the camera flew into it).
+// Atmospheres. For each pixel of the shell, find how close the view ray passes to the planet's centre.
+// Outside the limb the glow is brightest just above the surface and falls smoothly to nothing at the shell,
+// so there is no visible bubble edge; over the disc it only tints the limb. Front faces only, so it never
+// tints the screen from inside (the camera is also kept outside every shell).
 const haloVert = /* glsl */ `
-  varying vec3 vN;
-  varying vec3 vV;
+  varying vec3 vWorld;
+  varying vec3 vCenter;
+  varying float vShell;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
-    vN = normalize(mat3(modelMatrix) * normal);
-    vV = normalize(cameraPosition - world.xyz);
+    vWorld = world.xyz;
+    vCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vShell = length((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
@@ -348,12 +377,123 @@ const haloVert = /* glsl */ `
 const haloFrag = /* glsl */ `
   uniform vec3 uColor;
   uniform float uIntensity;
-  varying vec3 vN;
-  varying vec3 vV;
+  uniform float uBody;
+  uniform float uFalloff;
+  uniform vec3 uLight;
+  varying vec3 vWorld;
+  varying vec3 vCenter;
+  varying float vShell;
   void main() {
-    float f = 1.0 - max(dot(normalize(vN), normalize(vV)), 0.0);
-    float rim = pow(f, 2.2);
-    gl_FragColor = vec4(uColor * (0.55 + 0.9 * rim), rim * uIntensity);
+    vec3 dir = normalize(vWorld - cameraPosition);
+    vec3 oc = vCenter - cameraPosition;
+    vec3 closest = cameraPosition + dir * dot(oc, dir);
+    float b = length(closest - vCenter);
+    float glow;
+    if (b > uBody) {
+      float h = clamp((b - uBody) / max(1e-3, vShell - uBody), 0.0, 1.0);
+      glow = exp(-h * uFalloff) * (1.0 - smoothstep(0.55, 1.0, h));
+    } else {
+      float x = b / uBody;
+      glow = 0.6 * pow(x, 8.0);
+    }
+    // a little brighter on the sunlit side of the limb
+    vec3 side = normalize(closest - vCenter + 1e-4);
+    float lit = 0.72 + 0.28 * dot(side, uLight);
+    vec3 col = mix(uColor, vec3(1.0), 0.18 * glow);
+    gl_FragColor = vec4(col, glow * lit * uIntensity);
+  }
+`;
+
+// The Ringed Arp World's ring: fine radial bands with a dark gap, soft inner and outer edges,
+// lit from the key light and crossed by the planet's shadow. Bands finer than a pixel fade out.
+const ringVert = /* glsl */ `
+  varying vec2 vP;
+  varying vec3 vWorld;
+  varying vec3 vCenter;
+  varying vec3 vNormal;
+  void main() {
+    vP = position.xy;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    vCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vNormal = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const ringFrag = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uLight;
+  uniform float uBody;
+  uniform float uInner;
+  uniform float uOuter;
+  uniform float uGlow;
+  varying vec2 vP;
+  varying vec3 vWorld;
+  varying vec3 vCenter;
+  varying vec3 vNormal;
+  float band(float u, float f, float ph, float fw) {
+    float fade = 1.0 - smoothstep(0.15, 0.5, fw * f);
+    return sin(u * f + ph) * fade;
+  }
+  void main() {
+    float u = (length(vP) - uInner) / (uOuter - uInner);
+    float fw = fwidth(u);
+    float d = 0.74 + 0.15 * band(u, 23.0, 0.4, fw) + 0.11 * band(u, 61.0, 1.7, fw) + 0.07 * band(u, 147.0, 2.9, fw);
+    d *= mix(0.32, 1.0, smoothstep(0.0, 0.34, u));                        // faint inner ring
+    d *= 1.0 - 0.88 * exp(-pow((u - 0.66) / 0.028, 2.0));                 // the gap
+    d *= 1.0 - 0.35 * exp(-pow((u - 0.86) / 0.012, 2.0));                 // a thin outer gap
+    d *= smoothstep(0.0, 0.05 + fw, u) * (1.0 - smoothstep(0.94 - fw, 1.0, u));
+    // the planet's shadow: does the ray towards the light pass through the body?
+    vec3 oc = vCenter - vWorld;
+    float t = dot(oc, uLight);
+    float miss = length(oc - uLight * t);
+    float shadow = t > 0.0 ? smoothstep(uBody * 0.94, uBody * 1.04, miss) : 1.0;
+    float facing = abs(dot(vNormal, uLight));
+    vec3 viewDir = normalize(cameraPosition - vWorld);
+    // a sunlit face reads brighter; seen from the unlit side the ring glows faintly through
+    float sameSide = step(0.0, dot(vNormal, uLight) * dot(vNormal, viewDir));
+    float light = mix(0.45, 0.72 + 0.7 * facing, sameSide) * mix(0.2, 1.0, shadow);
+    vec3 tint = mix(uColor, vec3(0.98, 0.9, 0.78), 0.42 + 0.18 * band(u, 9.0, 0.0, fw));
+    gl_FragColor = vec4(tint * light * (1.0 + uGlow * 0.5), min(1.0, d * (0.95 + uGlow * 0.1)));
+    #include <colorspace_fragment>
+  }
+`;
+
+// The Chime Moon's crystal: antialiased lattice edges of steady width (from barycentric coordinates)
+// over faintly tinted facets that catch the key light as the lattice turns.
+const crystalVert = /* glsl */ `
+  attribute vec3 aBary;
+  varying vec3 vBary;
+  varying vec3 vWorld;
+  void main() {
+    vBary = aBary;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const crystalFrag = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uLight;
+  uniform float uGlow;
+  varying vec3 vBary;
+  varying vec3 vWorld;
+  void main() {
+    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    vec3 v = normalize(cameraPosition - vWorld);
+    if (dot(n, v) < 0.0) n = -n;
+    float e = min(min(vBary.x, vBary.y), vBary.z);
+    float w = fwidth(e);
+    float edge = 1.0 - smoothstep(0.011, 0.011 + w * 1.5, e);
+    float fres = pow(1.0 - max(dot(n, v), 0.0), 2.0);
+    float glint = pow(max(dot(reflect(-uLight, n), v), 0.0), 24.0);
+    float back = gl_FrontFacing ? 1.0 : 0.35;
+    vec3 col = mix(uColor, vec3(1.0), 0.3 * edge + 0.7 * glint);
+    float a = (edge * (0.62 + uGlow * 0.3) + fres * 0.16 + glint * 0.55 + 0.035) * back;
+    gl_FragColor = vec4(col, min(1.0, a));
+    #include <colorspace_fragment>
   }
 `;
 
@@ -384,6 +524,53 @@ function bandTexture(seed: number, contrast: number) {
     }
   }
   g.putImageData(img, 0, 0);
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.wrapS = RepeatWrapping;
+  return tex;
+}
+
+// The Chime Moon's surface (no image files): pale, softly mottled ground with shallow craters, drawn on
+// an equirectangular map with each crater widened towards the poles so it stays round on the sphere.
+function craterTexture(seed: number) {
+  const w = 512, h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  if (!g) return null;
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = "rgb(214,214,214)";
+  g.fillRect(0, 0, w, h);
+  // broad mottling: large, faint light and dark patches
+  for (let i = 0; i < 70; i++) {
+    const y = rnd() * h, lat = (y / h - 0.5) * Math.PI, r = 18 + rnd() * 46, stretch = 1 / Math.max(0.25, Math.cos(lat));
+    const x = rnd() * w, tone = rnd() < 0.5 ? "120,120,120" : "255,255,255";
+    for (const dx of [-w, 0, w]) {
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      grad.addColorStop(0, `rgba(${tone},0.10)`);
+      grad.addColorStop(1, `rgba(${tone},0)`);
+      g.save(); g.translate(x + dx, y); g.scale(stretch, 1); g.fillStyle = grad; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  }
+  // craters: a darker floor, a lit rim on the upper edge and a soft shadow on the lower
+  for (let i = 0; i < 150; i++) {
+    const y = 10 + rnd() * (h - 20), lat = (y / h - 0.5) * Math.PI, r = 1.5 + Math.pow(rnd(), 2.6) * 15, stretch = 1 / Math.max(0.3, Math.cos(lat));
+    const x = rnd() * w;
+    for (const dx of [-w, 0, w]) {
+      g.save(); g.translate(x + dx, y); g.scale(stretch, 1);
+      const floor = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      floor.addColorStop(0, "rgba(90,90,90,0.30)");
+      floor.addColorStop(0.75, "rgba(110,110,110,0.20)");
+      floor.addColorStop(1, "rgba(110,110,110,0)");
+      g.fillStyle = floor; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+      g.lineWidth = Math.max(0.8, r * 0.16);
+      g.strokeStyle = "rgba(255,255,255,0.32)"; g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      g.strokeStyle = "rgba(70,70,70,0.22)"; g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 0.1, Math.PI * 0.9); g.stroke();
+      g.restore();
+    }
+  }
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = RepeatWrapping;
@@ -445,6 +632,8 @@ export class OrbitWorld {
   private bankAngle = 0;
   private camRoll = 0;
   private flyAngle = 0;
+  /** Development only: a fixed camera for screenshots (set through window.__orbitDebug.view). */
+  private debugView: { pos: Vector3; look: Vector3 } | null = null;
   private camPos = new Vector3(78, 96, 132);
   private lookPos = new Vector3(0, 0, 6);
   private desiredPos = new Vector3();
@@ -543,7 +732,7 @@ export class OrbitWorld {
     const photosphere = loader.load(bassPhotosphere);
     photosphere.colorSpace = SRGBColorSpace;
     photosphere.wrapS = RepeatWrapping;
-    this.bands = { giant: bandTexture(911, 0.42), arp: bandTexture(377, 0.22), bass: photosphere };
+    this.bands = { giant: bandTexture(911, 0.42), arp: bandTexture(377, 0.22), chime: craterTexture(4241), bass: photosphere };
     this.track(loader.load(galacticDust, texture => {
       texture.colorSpace = SRGBColorSpace;
       texture.mapping = EquirectangularReflectionMapping;
@@ -591,6 +780,10 @@ export class OrbitWorld {
         notes: () => this.notes,
         camera: () => this.cameraMode,
         heading: () => this.system.rocket.heading,
+        view: (pos: number[] | null, look?: number[]) => {
+          this.debugView = pos && look ? { pos: new Vector3(...pos), look: new Vector3(...look) } : null;
+        },
+        planets: () => this.planets.map(p => p.root.position.toArray()),
       };
     }
 
@@ -832,7 +1025,7 @@ export class OrbitWorld {
     this.scene.add(new AmbientLight(0x8d97b8, 0.28));
     this.scene.add(new HemisphereLight(0xc9d4ff, 0x1a1024, 0.62));
     const key = new DirectionalLight(0xfff1e4, 1.35);
-    key.position.set(-48, 92, 36);
+    key.position.copy(KEY_POS);
     this.scene.add(key);
     const fill = new DirectionalLight(0x8aa0ff, 0.34);
     fill.position.set(80, 24, -60);
@@ -929,20 +1122,38 @@ export class OrbitWorld {
 
     const arp = new Group();
     arp.rotation.x = 0.62;
-    const arpMat = this.track(
-      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, side: DoubleSide, depthWrite: false, toneMapped: false }),
-    );
-    const arpMesh = new Mesh(this.track(new RingGeometry(1.35, 1.82, 72)), arpMat);
+    const ringMat = this.track(new ShaderMaterial({
+      vertexShader: ringVert,
+      fragmentShader: ringFrag,
+      uniforms: {
+        uColor: { value: new Color(0xffffff) }, uLight: { value: KEY_DIR }, uBody: { value: 1 },
+        uInner: { value: 1.34 }, uOuter: { value: 2.08 }, uGlow: { value: 0 },
+      },
+      transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false,
+    }));
+    const arpMesh = new Mesh(this.track(new RingGeometry(1.34, 2.08, 160, 4)), ringMat);
     arp.add(arpMesh);
     spin.add(arp);
 
-    const crystalMat = this.track(new MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false }));
-    const crystal = new Mesh(this.track(new IcosahedronGeometry(1.16, 1)), crystalMat);
+    const crystalGeo = this.track(new IcosahedronGeometry(1.2, 1));
+    const bary = new Float32Array(crystalGeo.getAttribute("position").count * 3);
+    for (let v = 0; v < bary.length / 3; v++) bary[v * 3 + (v % 3)] = 1;
+    crystalGeo.setAttribute("aBary", new BufferAttribute(bary, 3));
+    const crystalMat = this.track(new ShaderMaterial({
+      vertexShader: crystalVert,
+      fragmentShader: crystalFrag,
+      uniforms: { uColor: { value: new Color(0xffffff) }, uLight: { value: KEY_DIR }, uGlow: { value: 0 } },
+      transparent: true, side: DoubleSide, depthWrite: false, toneMapped: false,
+    }));
+    const crystal = new Mesh(crystalGeo, crystalMat);
     spin.add(crystal);
 
     const haloMat = this.track(
       new ShaderMaterial({
-        uniforms: { uColor: { value: new Color(0xffffff) }, uIntensity: { value: 0.8 } },
+        uniforms: {
+          uColor: { value: new Color(0xffffff) }, uIntensity: { value: 0.8 }, uBody: { value: 1 },
+          uFalloff: { value: 4 }, uLight: { value: KEY_DIR },
+        },
         vertexShader: haloVert,
         fragmentShader: haloFrag,
         transparent: true,
@@ -953,7 +1164,7 @@ export class OrbitWorld {
       }),
     );
     const halo = new Mesh(this.track(new SphereGeometry(1, 48, 32)), haloMat);
-    halo.scale.setScalar(1.3);
+    halo.scale.setScalar(1.45);
     scaled.add(halo);
 
     const ringAnchor = new Group();
@@ -963,7 +1174,7 @@ export class OrbitWorld {
     const ringMats: ShaderMaterial[] = [];
     const ringGeo = this.track(new RingGeometry(0.937, 1.063, 128));
     const guideMaterial = (color: number, dashed: boolean) => this.track(new ShaderMaterial({
-      vertexShader: groundVert,
+      vertexShader: guideVert,
       fragmentShader: guideFrag,
       uniforms: {
         uColor: { value: new Color(color) }, uStrength: { value: 0.4 },
@@ -1015,7 +1226,7 @@ export class OrbitWorld {
     root.add(light);
 
     return {
-      root, spin, scaled, body, bodyMat, halo, haloMat, rings, ringMats, clearance, ringAnchor, path, shadow, select, light, arp, crystal, shown: "",
+      root, spin, scaled, body, bodyMat, halo, haloMat, ringMat, crystalMat, rings, ringMats, clearance, ringAnchor, path, shadow, select, light, arp, crystal, shown: "",
     };
   }
 
@@ -1567,6 +1778,10 @@ export class OrbitWorld {
         viz.bodyMat.emissiveMap = this.bands[planet.type] ?? null;
         viz.bodyMat.needsUpdate = true;
         (viz.haloMat.uniforms.uColor.value as Color).set(info.color);
+        (viz.ringMat.uniforms.uColor.value as Color).set(info.color);
+        (viz.crystalMat.uniforms.uColor.value as Color).set(info.color).lerp(this.white, 0.35);
+        // the Bass Star wears a wider, softer corona; the others a thin atmosphere close to the surface
+        viz.haloMat.uniforms.uFalloff.value = planet.type === "bass" ? 2.6 : 4.2;
         viz.light.color.set(info.color);
         (viz.path.material as LineDashedMaterial).color.set(info.color);
         (viz.select.material as MeshBasicMaterial).color.set(info.color);
@@ -1578,8 +1793,13 @@ export class OrbitWorld {
       const beat = planet.type === "bass" && this.system.mode === "flight" ? this.beatPulse : 0;   // the Bass Star pulses with the beat, as it sounds
       const ping = this.notePulse[i];
       viz.bodyMat.emissiveIntensity = 0.12 + brightness * (planet.type === "bass" ? 1.15 : 0.85) + beat * 0.7 + ping * 0.6;
-      viz.halo.scale.setScalar(1.22 + brightness * 0.3 + beat * 0.08 + ping * 0.1);
-      viz.haloMat.uniforms.uIntensity.value = 0.55 + brightness * 1.1 + beat * 0.6 + ping * 0.9;
+      const star = planet.type === "bass";
+      viz.halo.scale.setScalar((star ? 1.62 : 1.4) + brightness * 0.12 + beat * 0.05 + ping * 0.05);
+      viz.haloMat.uniforms.uBody.value = planet.radius;
+      viz.haloMat.uniforms.uIntensity.value = (star ? 0.85 : 0.7) + brightness * 0.95 + beat * 0.55 + ping * 0.8;
+      viz.ringMat.uniforms.uBody.value = planet.radius;
+      viz.ringMat.uniforms.uGlow.value = brightness * 0.6 + ping;
+      viz.crystalMat.uniforms.uGlow.value = brightness * 0.6 + ping;
       viz.light.intensity = 0.2 + brightness * 2.1 + ping * 1.5;
       viz.light.distance = planet.radius * 7;
 
@@ -1603,7 +1823,7 @@ export class OrbitWorld {
         const uniforms = viz.ringMats[k].uniforms;
         uniforms.uStrength.value = (this.guides ? 0.34 + nearby * 0.2 : 0.13) + glow * 0.75;
         uniforms.uGlow.value = (this.guides ? 0.19 : 0) + glow * 0.48;
-        uniforms.uColor.value.copy(viz.bodyMat.color).lerp(this.white, glow * 0.64);
+        uniforms.uColor.value.copy(viz.bodyMat.color).lerp(this.white, glow * 0.38);
       }
 
       this.writePath(viz, planet);
@@ -1864,6 +2084,12 @@ export class OrbitWorld {
       );
       this.desiredLook.set(rocket.x * 0.55 + planet.x * 0.45, 1.1, rocket.z * 0.55 + planet.z * 0.45);
     }
+    if (this.debugView) {
+      this.desiredPos.copy(this.debugView.pos);
+      this.desiredLook.copy(this.debugView.look);
+      this.camPos.copy(this.desiredPos);
+      this.lookPos.copy(this.desiredLook);
+    }
     // In overview the picture is centred in the space between the top and bottom HUD; other cameras use the whole screen.
     const shiftTarget = mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
     this.viewShift = damp(this.viewShift, shiftTarget, 3.2, dt);
@@ -2036,6 +2262,8 @@ declare global {
       notes: () => number;
       camera: () => string;
       heading: () => number;
+      view: (pos: number[] | null, look?: number[]) => void;
+      planets: () => number[][];
     };
   }
 }
