@@ -604,6 +604,7 @@ export class OrbitWorld {
     this.endPlanet = null;
     this.endName = null;
     this.system.launch();
+    this.canvas.focus({ preventScroll: true });
     this.takeColor = "#c5c8f0";
     this.capture = new FlightCapture(
       PRESET_LIST[this.presetIndex]?.name ?? "Custom system",
@@ -1257,8 +1258,9 @@ export class OrbitWorld {
   };
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (this.showingReplay || (event.target as HTMLElement | null)?.closest("button") && event.code === "Space") return;
+    if (this.showingReplay) return;
     const target = event.target as HTMLElement | null;
+    if (event.code === "Space" && (target?.closest("button") || event.ctrlKey || event.metaKey || event.altKey)) return;
     const field = !!target?.closest("input, textarea, select");
     if (!field) void this.sound.start().catch(() => {});
     if (field) return;
@@ -1266,9 +1268,15 @@ export class OrbitWorld {
     this.keys.add(event.code);
     if (event.code === "Space") {
       event.preventDefault();
-      if (!event.repeat && this.system.mode !== "flight") this.launch();
+      if (!event.repeat) {
+        if (this.system.mode === "flight") this.boost();
+        else this.launch();
+      }
     }
-    if (event.code === "KeyB" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) this.boost();
+    if (this.system.mode === "flight" && target?.closest("button") &&
+        ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].includes(event.code)) {
+      this.canvas.focus({ preventScroll: true });
+    }
     if (event.code === "KeyC" && !event.repeat) this.cycleCamera();
     if (event.code === "ArrowLeft" || event.code === "ArrowRight") event.preventDefault();
   };

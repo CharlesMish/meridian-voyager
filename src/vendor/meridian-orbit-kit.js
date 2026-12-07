@@ -2304,9 +2304,10 @@ var MeridianOrbit = class {
       this._busy["arp" + e.planet] = when + seq.length * s16;
     } else if (type === "chime") {
       const steps = S.steps, deg = [9, 7, 5, 4][e.ring] ?? 4, m = S.root + 12 + steps[deg % steps.length] + 12 * Math.floor(deg / steps.length);
+      const chimeLevel = vel * 10 ** (-3 / 20);
       notes = [m];
-      this._fm(when, m, { modRatio: 3.5, index: 3, indexEnd: 0.4, indexTau: 0.12, attack: 1e-3, decay: 1.8, level: 0.36 * vel, cutoff: 8e3, pan });
-      this._fm(when, m + 12, { modRatio: 1, index: 0.3, indexEnd: 0, indexTau: 0.1, attack: 1e-3, decay: 0.9, level: 0.1 * vel, cutoff: 9e3, pan: -pan });
+      this._fm(when, m, { modRatio: 3.5, index: 3, indexEnd: 0.4, indexTau: 0.12, attack: 1e-3, decay: 1.8, level: 0.36 * chimeLevel, cutoff: 8e3, pan });
+      this._fm(when, m + 12, { modRatio: 1, index: 0.3, indexEnd: 0, indexTau: 0.1, attack: 1e-3, decay: 0.9, level: 0.1 * chimeLevel, cutoff: 9e3, pan: -pan });
     } else if (type === "bass") {
       const root = ch[0] - 12 + (e.ring === 0 ? 7 : 0);
       notes = [root];

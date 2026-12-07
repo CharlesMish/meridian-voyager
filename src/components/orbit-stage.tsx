@@ -166,7 +166,7 @@ export function OrbitStage() {
   return (
     <main className="stage">
       {replayOpen && kept && <FlightReplay take={kept} onClose={() => openReplay(false)} />}
-      <canvas ref={canvasRef} aria-label="Orbital field" />
+      <canvas ref={canvasRef} tabIndex={-1} aria-label="Orbital field" />
       <div className="vignette" />
       {failed ? (
         <div className="boot-error">
@@ -409,9 +409,9 @@ export function OrbitStage() {
             ) : null}
             {flying && (
               <button type="button" className="btn" disabled={hud.boostState !== "ready"}
-                aria-keyshortcuts="B" title="B: short forward burn. Cross in and out of one inner ring to refill."
+                aria-keyshortcuts="Space" title="Space: short forward burn. Cross in and out of one inner ring to refill."
                 onClick={() => world()?.boost()}>
-                {{ ready: "Boost · B", burning: "Burning", inside: "Exit ring to refill", spent: "Skim inner ring" }[hud.boostState]}
+                {{ ready: "Boost · Space", burning: "Burning", inside: "Exit ring to refill", spent: "Skim inner ring" }[hud.boostState]}
               </button>
             )}
             {flying && <button type="button" className="btn" disabled={saving} onClick={keep}>
@@ -422,7 +422,7 @@ export function OrbitStage() {
             <p className="hint">
               {editing
                 ? hud.blurb || "Drag a planet, or the arrow, then launch."
-                : "A/D or ←/→ to steer. Release to follow the dotted path. B burns. C changes camera."}
+                : "A/D or ←/→ to steer. Release to follow the dotted path. Space boosts. C changes camera."}
             </p>
           </div>
         </footer>

@@ -6,7 +6,7 @@ Fly a small rocket through four musical bodies. The route sets the order of the 
 
 Choose **Slingshot Cascade** and press **Launch**. Hold A/D or the left/right arrow keys to steer. Touch screens have Left and Right controls. Press C or the camera button to cycle the view. **Guides** brightens the colored rings that play notes. The broken rim shows where you can hit the planet.
 
-Press **B** or tap **Boost** for one half-second forward burn. In empty space it adds 5% to your speed. To earn the next burn, cross into a planet’s innermost musical ring and make it back out. The projected path accounts for a burn as it happens.
+During flight, press **Space** or tap **Boost** for one half-second forward burn. In empty space it adds 5% to your speed. To earn the next burn, cross into a planet’s innermost musical ring and make it back out. The projected path accounts for a burn as it happens.
 
 For an easier way to hear what steering does, choose **Long Tide** and coast. Fly it again and hold right for roughly a third of a second at the two-second mark. The bass enters about seven seconds earlier. The [flight comparisons](docs/flight-comparisons.md) include survival times, scheduled musical cues and reproducible controls for all five maps.
 
