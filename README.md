@@ -20,7 +20,7 @@ For an easier way to hear what steering does, choose **Long Tide** and coast. Fl
 
 **Percussion** beside the tempo control switches the automatic hi-hat on or off, before launch or mid-flight. Planet notes keep their timing and steering still makes sound. A kept flight plays back the mix you heard while flying.
 
-Inside a planet’s outer musical ring, a low sine follows the root of the current chord. It swells toward the surface and is stronger for larger bodies. The stock Chime Moon contributes no sub. Where rings overlap, the strongest nearby body sets the level.
+Inside a planet’s outer musical ring, a low sine follows the root of the current chord. It swells toward the surface and is stronger for larger bodies. The stock Chime Moon contributes no sub. Where rings overlap, the strongest nearby body sets the shared sine level. The Bass Star adds a pitched swell as you approach: the octave and third harmonic rise over the deep root, then recede as you fly away. Crossing its rings plays a separate, longer bass note.
 
 **Voyage · cinematic** opens Four Poles, Slingshot Cascade and Long Tide. It gives those maps slower, sustained voices whose harmonics change as you approach. On Cascade, a high E carries across four chords while the rings play the pitches of your route. Choose **Planet voices** under **Voices** to compare the original mix on the same map.
 

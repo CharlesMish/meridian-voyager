@@ -2103,6 +2103,9 @@ var MeridianOrbit = class {
       this.planetSine.stop();
       this.planetSine.disconnect();
       this.planetGain.disconnect();
+      this.starOvertones.stop();
+      this.starOvertones.disconnect();
+      this.starGain.disconnect();
       this.planetSine = null;
     }
     this.engine?.dispose();
@@ -2140,7 +2143,20 @@ var MeridianOrbit = class {
     this.lastPlanetNote = null;
     this.planetSine.connect(this.planetGain);
     this.planetGain.connect(out);
-    this.planetSine.start();
+    // Share the root with the proximity sine. Only a Bass Star brings out
+    // these two harmonics, so its approach has a recognizable pitched swell.
+    this.starOvertones = ac.createOscillator();
+    this.starOvertones.setPeriodicWave(ac.createPeriodicWave(
+      new Float32Array(4), new Float32Array([0, 0, 0.68, 0.34]), { disableNormalization: true }
+    ));
+    this.starGain = ac.createGain();
+    this.starGain.gain.value = 0;
+    this.lastStarLevel = 0;
+    this.starOvertones.connect(this.starGain);
+    this.starGain.connect(out);
+    const startTime = ac.currentTime;
+    this.planetSine.start(startTime);
+    this.starOvertones.start(startTime);
     const bus = ac.createGain();
     bus.gain.value = 1;
     const dry = ac.createGain();
@@ -2352,6 +2368,7 @@ var MeridianOrbit = class {
   }
   _planetBass(system, positions, rocket, root, master, now) {
     let amount = 0;
+    let starPresence = 0;
     if (this.mode === "flight") {
       for (let i = 0; i < positions.length; i++) {
         const { radius, type } = system.planets[i];
@@ -2361,15 +2378,24 @@ var MeridianOrbit = class {
         const distance = Math.hypot(rocket.x - positions[i].x, rocket.z - positions[i].z);
         const near = clamp3((outer - distance) / (outer - radius), 0, 1);
         // Overlapping planets share one fundamental, so the low end stays bounded.
-        amount = Math.max(amount, size * near * near * (3 - 2 * near));
+        const proximity = near * near * (3 - 2 * near);
+        amount = Math.max(amount, size * proximity);
+        if (type === "bass") starPresence = Math.max(starPresence, (0.25 + 0.75 * size) * proximity);
       }
     }
     const bassNote = 27 + ((root - 27) % 12 + 12) % 12;
     if (bassNote !== this.lastPlanetNote) {
-      this.planetSine.frequency.setTargetAtTime(hz(bassNote), now, 0.045);
+      const frequency = hz(bassNote);
+      this.planetSine.frequency.setTargetAtTime(frequency, now, 0.045);
+      this.starOvertones.frequency.setTargetAtTime(frequency, now, 0.045);
       this.lastPlanetNote = bassNote;
     }
-    const level = 0.30 * master * amount;
+    const starLevel = 0.29 * master * starPresence;
+    if (starLevel !== this.lastStarLevel) {
+      this.starGain.gain.setTargetAtTime(starLevel, now, 0.09);
+      this.lastStarLevel = starLevel;
+    }
+    const level = master * (0.30 * amount + 0.095 * starPresence);
     if (level !== this.lastPlanetLevel) {
       this.planetGain.gain.setTargetAtTime(level, now, 0.09);
       this.lastPlanetLevel = level;
@@ -2437,7 +2463,7 @@ var MeridianOrbit = class {
     } else if (type === "bass") {
       const root = ch[0] - 12 + (e.ring === 0 ? 7 : 0);
       notes = [root];
-      this._fm(when, root, { modRatio: 1, index: 1.1, indexEnd: 0.1, indexTau: 0.08, attack: 4e-3, decay: 0.7, level: 0.48 * vel, cutoff: 900, pan: pan * 0.3, glide: 5, drive: 0.5 });
+      this._fm(when, root, { modRatio: 1, index: 1.35, indexEnd: 0.38, indexTau: 0.18, attack: 0.012, decay: 1.15, level: 0.56 * vel, cutoff: 1050, pan: pan * 0.3, glide: 2, drive: 0.5 });
     }
     this._emit({ type: "note", planet: e.planet, ring: e.ring, kind: type, when, notes, inward: e.inward });
   }
