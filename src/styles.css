@@ -660,3 +660,14 @@ input[type="range"]::-moz-range-thumb {
 .scanner .btn { pointer-events: auto; }
 .stage .scanner canvas { display: block; position: static; width: 100%; height: auto; aspect-ratio: 1; margin-top: 4px; border-radius: 50%; background: #090c1be8; border: 1px solid #858ba277; }
 @media (orientation:landscape) and (max-height:520px) { .scanner { width: 92px; } }
+
+.course-panel {
+  position: absolute; right: 0; top: 0; z-index: 1; display: grid; gap: 5px;
+  width: min(235px, 44vw); padding: 10px 14px; border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-bg) 87%, transparent); border-radius: 16px;
+  color: var(--color-fg); font: 500 0.86rem/1.35 var(--font-sans);
+}
+.course-panel strong { font: 600 1.04rem/1.25 var(--font-display, Georgia, serif); }
+.course-panel small { color: #bac8ee; }
+.course-panel .btn { justify-self: start; margin-top: 2px; pointer-events: auto; }
+@media (max-height: 520px) { .course-panel { padding: 5px 10px; gap: 1px; } }

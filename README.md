@@ -2,6 +2,12 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
+## Thread the Needle
+
+Launch in the fixed course and pass through the amber arch, then the mint arch, in the outbound direction. The second gate measures speed at the crossing. You can keep flying or retry immediately. The best completed line appears on the next launch in the world and scanner and persists in this browser. Selecting another preset returns to free flight.
+
+At the stock launch, coasting scores 75.5. Holding right from 1.40 to 1.65 seconds scores 87.5. The gate tones and flight audio are captured together when you keep a run.
+
 ## Flight views demo
 
 Heavy Tide opens with the Soft Reed moon voice. Launch, then open **Scanner** for a fixed overhead map of the planets, ship heading, recent trail and the current six-second coast prediction. In Plot the mass control goes up to 6.25 for new experiments.

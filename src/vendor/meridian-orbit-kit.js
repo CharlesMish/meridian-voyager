@@ -1,3 +1,4 @@
+import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
 /* eslint-disable */
 /* Meridian orbit kit. Sound by Meridian (github.com/CharlesMish/meridian, engine bundled unchanged) with an orbit, clock and pluck layer. Built from src/ by build.mjs. */
@@ -174,6 +175,7 @@ var OrbitSystem = class {
   /** Load a preset (deep-copied, so edits never change the preset itself). */
   load(preset) {
     const c = JSON.parse(JSON.stringify(preset));
+    this.isNeedle = c.id === courseId;
     this.name = c.name || "Custom";
     this.planets = (c.planets || []).slice(0, 4).map((p) => ({ ...makePlanet(p.type, p.path), ...p, path: { ...makePlanet(p.type, p.path).path, ...p.path } }));
     this.pad = { x: 0, z: 90, angle: -90, speed: 40, ...c.pad || {} };
@@ -184,6 +186,7 @@ var OrbitSystem = class {
   /** Back to the edit state: the rocket on its pad, the clock at 0. The layout is kept. */
   reset() {
     this.mode = "edit";
+    this.needle = null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -206,6 +209,7 @@ var OrbitSystem = class {
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
+    this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
     this.acc = 0;
     this.t = 0;
@@ -238,7 +242,11 @@ var OrbitSystem = class {
     const f = this.flight;
     f.thrust = this.thrust;
     while (this.acc >= STEP && !f.done) {
-      f.substep(events);
+      if (this.needle && this.needle.next < 2) {
+        const x = f.x, z = f.z, speed = Math.hypot(f.vx, f.vz);
+        f.substep(events);
+        if (!f.done) this.needle.advance(x, z, speed, f, events);
+      } else f.substep(events);
       this.acc -= STEP;
     }
     this.t = f.t;
@@ -456,6 +464,79 @@ PRESETS.unshift({
   },
   "blurb": "80 BPM. Launch and coast, or steer to play another line.",
   "id": "heavy-tide"
+});
+PRESETS.push({
+  "name": "Thread the Needle",
+  "id": "thread-the-needle",
+  "sound": "voyage-reed",
+  "bpm": 110,
+  "meter": 4,
+  "scale": "dorian",
+  "blurb": "Skim the Bass Star. Clear the amber arch, then the mint arch. Your speed at the second gate scores.",
+  "planets": [
+    {
+      "type": "chime",
+      "mass": 0.45,
+      "radius": 3.5,
+      "path": {
+        "kind": "ellipse",
+        "cx": -60,
+        "cz": 48,
+        "rx": 5,
+        "rz": 5,
+        "period": 16,
+        "phase": 20
+      }
+    },
+    {
+      "type": "arp",
+      "mass": 1.1,
+      "radius": 6,
+      "path": {
+        "kind": "ellipse",
+        "cx": -36,
+        "cz": -42,
+        "rx": 7,
+        "rz": 7,
+        "period": 16,
+        "phase": 45
+      }
+    },
+    {
+      "type": "giant",
+      "mass": 2.2,
+      "radius": 9,
+      "path": {
+        "kind": "ellipse",
+        "cx": 45,
+        "cz": 58,
+        "rx": 5,
+        "rz": 5,
+        "period": 18,
+        "phase": 30
+      }
+    },
+    {
+      "type": "bass",
+      "mass": 6.15,
+      "radius": 9.74915461816497,
+      "path": {
+        "kind": "ellipse",
+        "cx": 2,
+        "cz": -4,
+        "rx": 12,
+        "rz": 12,
+        "period": 5,
+        "phase": 180
+      }
+    }
+  ],
+  "pad": {
+    "x": -90,
+    "z": 8,
+    "angle": -31,
+    "speed": 21
+  }
 });
 var DEFAULT_PRESET = PRESETS[0];
 
@@ -2291,7 +2372,10 @@ var MeridianOrbit = class {
     if (!this.ctx) return;
     const now = this.now();
     if (system.mode !== this.mode) this._modeChange(this.mode, system.mode, system);
-    for (const e of events) if (e.type === "ring") this._ring(system, e);
+    for (const e of events) {
+      if (e.type === "ring") this._ring(system, e);
+      if (e.type === "gate") this._gate(e.number);
+    }
     this._voices(system, now);
     this._expression(system);
     this._pump(system);
@@ -2427,6 +2511,19 @@ var MeridianOrbit = class {
     const sp = this._speedNorm || 0;
     if (onEighth || sp > 0.55) this._hat(t, (onBeat ? 0.16 : onEighth ? 0.1 : 0.065) * (0.35 + 0.9 * sp), 6500 + 5e3 * sp, system.rocket.x / WORLD_RADIUS * 0.5);
     if (system.thrust) this._puff(t, system.thrust);
+  }
+  _gate(number) {
+    const t = this.now() + 0.012;
+    if (number === 1) this.gateRoot = this.chord(t)[0] + 12;
+    const root = this.gateRoot ?? this.chord(t)[0] + 12;
+    // Both cues share one tonal centre even if the flight crosses a bar line.
+    const scale = SCALES[this.scale];
+    const minor = scale.steps.includes(((root + 3 - scale.root) % 12 + 12) % 12);
+    const notes = number === 1 ? [root + 7, root + 17] : [root, root + 7, root + (minor ? 15 : 16)];
+    notes.forEach((note, i) => this._fm(t + i * 0.018, note, {
+      modRatio: 2, index: 0.8, indexEnd: 0.18, attack: 0.022, decay: number === 1 ? 1.15 : 1.75,
+      level: number === 1 ? 0.26 : 0.22, cutoff: 2350, pan: (i - 1) * 0.18
+    }));
   }
   _ring(system, e) {
     const p = system.planets[e.planet];

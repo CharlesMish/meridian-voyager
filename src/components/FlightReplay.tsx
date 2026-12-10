@@ -1,3 +1,4 @@
+import { gates } from "../game/needle";
 import { flightMovie, videoType } from "../game/flight-video";
 import { makeFrontReplay } from "../game/front-replay";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +25,8 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
     f.planets.forEach(([x, z], i) => include(x, z, take.radii[i] || 0));
   }
 
+  const courseGates = take.name === "Thread the Needle" ? gates : [];
+  courseGates.forEach(g => { include(g.x,g.z-g.width); include(g.x,g.z+g.width); });
   let end = 0;
   let previousTime = 0;
   return (time: number) => {
@@ -67,6 +70,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.beginPath(); surface.arc(cx, cy, r, 0, 2 * Math.PI); surface.fill();
       surface.globalAlpha = 1;
     });
+    courseGates.forEach(g => line(surface,g.x,g.z-g.width,g.x,g.z+g.width,g.color));
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);
     line(surface, a.x, a.z, x, z, a.color);

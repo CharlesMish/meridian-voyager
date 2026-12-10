@@ -1,3 +1,4 @@
+import { buildNeedleView } from "./needle-view";
 import { onboardCamera } from "./onboard";
 import * as T from "three";
 import type { FlightTake } from "./flight-take";
@@ -21,6 +22,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   scene.background = new T.Color(0x090e20);
   const assets = new Set<{dispose(): void}>();
   function own<A extends {dispose():void}>(a: A) { assets.add(a); return a; }
+  if (take.name === "Thread the Needle") scene.add(buildNeedleView(own).group);
   let disposed = false;
   const manager = new T.LoadingManager();
   const loaded = new Promise<void>(resolve => { manager.onLoad = resolve; });

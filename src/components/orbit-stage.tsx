@@ -4,7 +4,7 @@ import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide"];
+const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -39,6 +39,7 @@ const CAMERA_LABEL: Record<HudSnapshot["camera"], string> = {
 };
 
 const INITIAL: HudSnapshot = {
+  needle: null,
   mode: "edit",
   presetIndex: 0,
   camera: "overview",
@@ -78,7 +79,7 @@ function formatPeriod(period: number) {
 
 export function OrbitStage() {
   const scannerRef = useRef<HTMLCanvasElement>(null);
-  const [scanner, setScanner] = useState(false);
+  const [scanner, setScanner] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<OrbitWorld | null>(null);
   const pipRef = useRef<HTMLSpanElement>(null);
@@ -186,7 +187,7 @@ export function OrbitStage() {
               <i /><i /><i /><i />
             </span>
             <div>
-              <p className="eyebrow">Orbital slingshot</p>
+              <p className="eyebrow">{hud.needle ? "Slingshot course" : "Orbital slingshot"}</p>
               <h1>Meridian Voyager</h1>
             </div>
           </div>
@@ -258,6 +259,14 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
+          {hud.needle && !ended && <section className="course-panel" aria-label="Course progress">
+            <strong>{editing ? "Thread the Needle" : hud.needle.score ? "Course clear" : hud.needle.next ? "02 · Mint gate" : "01 · Amber gate"}</strong>
+            <span>{editing ? "Fly through amber, then mint. Speed at mint scores." : hud.needle.score ?
+              `${hud.needle.score.toFixed(1)} exit speed${hud.needle.record ? " · Personal best" : ""}` :
+              hud.needle.missed ? "Missed wide · circle back or retry" : hud.needle.next ? "Carry your speed through the opening." : "Aim between the amber pylons."}</span>
+            {hud.needle.best > 0 && !hud.needle.score && <small>Best {hud.needle.best.toFixed(1)} · pale trail</small>}
+            {flying && <button type="button" className="btn" onClick={() => world()?.launch()}>Retry course</button>}
+          </section>}
           {flying && <aside className="scanner">
             <button type="button" className="btn" aria-expanded={scanner} onClick={() => setScanner(!scanner)}>Scanner</button>
             {scanner && <canvas ref={scannerRef} aria-label="Fixed overhead scanner showing planets, ship heading, trail and six-second coast forecast" />}
@@ -342,8 +351,9 @@ export function OrbitStage() {
 
           {ended ? (
             <div className="endcard" role="status">
-              <h2>{hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
-              <p>
+              <h2>{hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              {hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
+                `${hud.needle.next} of 2 gates cleared. Relaunch for another pass.`}</p> : <p>
                 {hud.notes} {hud.notes === 1 ? "note" : "notes"} along the way.{" "}
                 {hud.newBest ? (
                   <b className="best">A new best for this system.</b>
@@ -351,14 +361,14 @@ export function OrbitStage() {
                   <>Best here: {hud.best}.</>
                 ) : null}{" "}
                 The layout is still yours.
-              </p>
+              </p>}
               <div className="end-actions">
                 {hud.takeId !== keptId &&
                   <button type="button" className="btn" disabled={!hud.takeReady || saving} onClick={keep}>
                     {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
                   </button>}
                 <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Relaunch</button>
-                <button type="button" className="btn" onClick={() => world()?.reset()}>Edit orbit</button>
+                <button type="button" className="btn" onClick={() => world()?.reset()}>{hud.needle ? "Course overview" : "Edit orbit"}</button>
               </div>
             </div>
           ) : null}
