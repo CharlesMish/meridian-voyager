@@ -1,10 +1,11 @@
 import { BOUNDS, PLANET_TYPES } from "../vendor/meridian-orbit-kit.js";
 import { gates } from "./needle";
+import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
 type Forecast = {points: Point[]; rings: (Point & {planet: number})[]};
 type Field = {rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
-export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = []) {
+export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0) {
   const width = canvas.clientWidth;
   const size = Math.round(width * Math.min(devicePixelRatio || 1, 2));
   const ctx = canvas.getContext("2d");
@@ -43,6 +44,31 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
     const x = X(g.x), top = X(g.z - g.width), bottom = X(g.z + g.width);
     ctx.beginPath(); ctx.moveTo(x-2,top); ctx.lineTo(x,top); ctx.lineTo(x,bottom); ctx.lineTo(x-2,bottom); ctx.stroke();
   });
+  if (home) {
+    for (let i = Math.min(home.next + 1, homeGates.length - 1); i >= home.next; i--) {
+      const gate = homeGates[i], active = i === home.next;
+      const left = gatePost(gate, -1), right = gatePost(gate, 1);
+      ctx.save();
+      ctx.globalAlpha = active ? 1 : 0.68;
+      if (!active) ctx.setLineDash([2, 2]);
+      path([left, right], gate.color, active ? 2.6 : 1.5);
+      ctx.setLineDash([]);
+      const miss = active && home.recentMiss(time);
+      for (const [j, post] of [left, right].entries()) {
+        const flash = miss && miss.side === (j === 0 ? -1 : 1);
+        circle(post, flash ? 4 : 1.7, flash ? "#fff7e3" : gate.color, true);
+      }
+      // A small arrow shows the accepted direction independent of camera heading.
+      ctx.translate(X(gate.x), X(gate.z)); ctx.rotate(Math.atan2(gate.nz, gate.nx));
+      ctx.beginPath(); ctx.moveTo(-2,-2.5); ctx.lineTo(3,0); ctx.lineTo(-2,2.5);
+      ctx.strokeStyle = gate.color; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+      ctx.font = "bold 11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.lineWidth = 3; ctx.strokeStyle = "#101526"; ctx.fillStyle = gate.color;
+      ctx.strokeText(String(i+1), X(left.x), X(left.z)-3);
+      ctx.fillText(String(i+1), X(left.x), X(left.z)-3);
+    }
+  }
   const r = field.rocket; ctx.save(); ctx.translate(X(r.x), X(r.z)); ctx.rotate(r.heading * Math.PI / 180);
   ctx.beginPath(); ctx.moveTo(5,0); ctx.lineTo(-3.5,3); ctx.lineTo(-2,0); ctx.lineTo(-3.5,-3); ctx.closePath();
   ctx.fillStyle = "#fff9e8"; ctx.strokeStyle = "#101526"; ctx.lineWidth = 1.3; ctx.stroke(); ctx.fill(); ctx.restore();

@@ -1,3 +1,4 @@
+import { homeGates, homePreset, gatePost } from "../game/home-course";
 import { gates } from "../game/needle";
 import { flightMovie, videoType } from "../game/flight-video";
 import { makeFrontReplay } from "../game/front-replay";
@@ -25,8 +26,9 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
     f.planets.forEach(([x, z], i) => include(x, z, take.radii[i] || 0));
   }
 
-  const courseGates = take.name === "Thread the Needle" ? gates : [];
-  courseGates.forEach(g => { include(g.x,g.z-g.width); include(g.x,g.z+g.width); });
+  const courseGates = take.name === homePreset.name ? homeGates : take.name === "Thread the Needle" ? gates : [];
+  const arches = courseGates.map(g => ({left: gatePost(g,-1), right: gatePost(g,1), color:g.color}));
+  arches.forEach(({left,right}) => { include(left.x,left.z); include(right.x,right.z); });
   let end = 0;
   let previousTime = 0;
   return (time: number) => {
@@ -70,7 +72,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.beginPath(); surface.arc(cx, cy, r, 0, 2 * Math.PI); surface.fill();
       surface.globalAlpha = 1;
     });
-    courseGates.forEach(g => line(surface,g.x,g.z-g.width,g.x,g.z+g.width,g.color));
+    arches.forEach(({left,right,color}) => line(surface,left.x,left.z,right.x,right.z,color));
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);
     line(surface, a.x, a.z, x, z, a.color);

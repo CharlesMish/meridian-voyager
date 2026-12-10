@@ -2,6 +2,12 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
+## The Long Way Home
+
+This demo opens on a short return flight. Clear Depart, Skim, Turn home and Arrive in order. Fly through each arch in the direction of the arrow on the scanner. The active gate is solid and the following one is dashed. A close miss flashes the post you clipped and plays a short tick on that side. You can circle back or retry immediately.
+
+For a first clear, coast through the first two gates. As the Bass Star swings behind you, tap right for about a quarter second, then let go. For a faster line, start turning in before Skim. Each crossing plays one note. Reaching the broad arch by the pad completes the flight and plays the four notes together as a phrase. Choose **Keep this flight** after the cadence to save or export it.
+
 ## Thread the Needle
 
 Launch in the fixed course and pass through the amber arch, then the mint arch, in the outbound direction. The second gate measures speed at the crossing. You can keep flying or retry immediately. The best completed line appears on the next launch in the world and scanner and persists in this browser. Selecting another preset returns to free flight.
@@ -10,7 +16,7 @@ At the stock launch, coasting scores 75.5. Holding right from 1.40 to 1.65 secon
 
 ## Flight views demo
 
-Heavy Tide opens with the Soft Reed moon voice. Launch, then open **Scanner** for a fixed overhead map of the planets, ship heading, recent trail and the current six-second coast prediction. In Plot the mass control goes up to 6.25 for new experiments.
+Heavy Tide uses the Soft Reed moon voice. Launch, then open **Scanner** for a fixed overhead map of the planets, ship heading, recent trail and the current six-second coast prediction. In Plot the mass control goes up to 6.25 for new experiments.
 
 Choose **Finish & keep**, then **Watch kept flight**. The front camera travels ahead of the rocket and faces back along its recorded path. Choose **Onboard** to look ahead from the rocket, or **Overhead chart** to see the broader route. During a live flight, press **C** once from the chase camera to fly onboard. **Download replay** reopens with your selected camera and the captured audio. Browsers with compatible WebCodecs encoders can save the front or onboard view as a 24 fps WebM with recorded audio. A visual-only take exports a silent movie.
 

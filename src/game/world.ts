@@ -1,4 +1,5 @@
-import { courseId, loadBest, saveBest, type NeedleRun } from "./needle";
+import { homePreset, homeGates, type HomeRun } from "./home-course";
+import { loadBest, saveBest, type NeedleRun } from "./needle";
 import { buildNeedleView } from "./needle-view";
 import { KEY_POS, arpRingMaterial, atmosphereMaterial, crystalGeometry, crystalMaterial, noteRingMaterial } from "./planet-materials";
 import { onboardCamera } from "./onboard";
@@ -75,7 +76,8 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   needle: { next:number; score:number; best:number; missed:boolean; record:boolean } | null;
-  mode: "edit" | "flight" | "crashed" | "lost";
+  home: { next:number; missSide:number } | null;
+  mode: "edit" | "flight" | "crashed" | "lost" | "arrived";
   presetIndex: number;
   camera: CameraMode;
   boostState: "ready" | "burning" | "inside" | "spent";
@@ -116,6 +118,8 @@ type PlanetPath = {
 type Planet = { type: string; mass: number; radius: number; path: PlanetPath };
 
 type SystemLike = {
+  isHome: boolean;
+  home: HomeRun | null;
   isNeedle: boolean;
   needle: NeedleRun | null;
   load: (preset: unknown) => void;
@@ -369,7 +373,8 @@ export class OrbitWorld {
   private elapsed = 0;
   private notes = 0;
   private selected: number | null = null;
-  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === courseId);
+  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === homePreset.id);
+  private homeView!: ReturnType<typeof buildNeedleView>;
   private needleView!: ReturnType<typeof buildNeedleView>;
   private needleBest: {speed:number;line:number[][]} | null = loadBest();
   private needleRecord = false;
@@ -494,7 +499,8 @@ export class OrbitWorld {
     this.buildStars();
     this.buildGround();
     this.needleView = buildNeedleView(item => this.track(item));
-    this.scene.add(this.needleView.group);
+    this.homeView = buildNeedleView(item => this.track(item), homeGates);
+    this.scene.add(this.needleView.group, this.homeView.group);
     this.needleView.setGhost(this.needleBest?.line ?? []);
     this.buildPlanets();
     this.buildPad();
@@ -542,7 +548,7 @@ export class OrbitWorld {
   }
 
   launch() {
-    if (this.system.mode === "flight" && this.system.isNeedle) {
+    if (this.system.mode === "flight" && (this.system.isNeedle || this.system.isHome)) {
       this.system.reset();
       this.sound.update(this.system, []);
     }
@@ -1216,7 +1222,7 @@ export class OrbitWorld {
   private onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     void this.sound.start().catch(() => {});
-    if (this.system.mode !== "edit" || this.system.isNeedle) return;
+    if (this.system.mode !== "edit" || this.system.isNeedle || this.system.isHome) return;
     const picked = this.pick(event);
     if (picked.kind === "planet") this.select(picked.index);
     const y = picked.kind === "aim" ? 2.15 : picked.kind === "planet" ? this.planets[picked.index].root.position.y : 0;
@@ -1362,6 +1368,11 @@ export class OrbitWorld {
     try {
       this.applyThrust();
       const events = dt > 0 ? this.system.step(dt) : [];
+      this.homeView.group.visible = this.system.isHome;
+      if (this.system.isHome) {
+        const run = this.system.home;
+        this.homeView.setProgress(run?.next ?? 0, run?.recentMiss(this.system.t)?.side);
+      }
       this.needleView.group.visible = this.system.isNeedle;
       if (this.system.isNeedle) {
         const run = this.system.needle;
@@ -1394,7 +1405,7 @@ export class OrbitWorld {
       this.updateTrail();
       const scanner = this.hooks.scannerCanvas?.();
       if (scanner && preview && this.elapsed >= this.nextScannerFrame) {
-        drawScanner(scanner, this.system, preview, this.trail, this.system.isNeedle ? this.system.needle?.next ?? 0 : null, this.racingLine);
+        drawScanner(scanner, this.system, preview, this.trail, this.system.isNeedle ? this.system.needle?.next ?? 0 : null, this.racingLine, this.system.home, this.system.t);
         this.nextScannerFrame = this.elapsed + 1 / 20;
       }
       if (preview) this.updatePreview(preview);
@@ -1403,7 +1414,7 @@ export class OrbitWorld {
       this.starMat.uniforms.uTime.value = this.elapsed;
       this.renderer.render(this.scene, this.camera);
       if (this.system.mode !== this.lastMode) {
-        if (this.system.mode === "crashed" || this.system.mode === "lost") {
+        if (this.system.mode === "crashed" || this.system.mode === "lost" || this.system.mode === "arrived") {
           if (this.lastMode === "flight") this.recordFlight();
           this.endAt = this.elapsed;
           // Include the cadence and the final positions before offering the take.
@@ -1754,7 +1765,7 @@ export class OrbitWorld {
     const rocket = this.system.rocket;
     const portrait = this.camera.aspect < 0.9;
     // After a crash or a drift-away, hold the moment briefly, then pull back to show the whole coloured trail.
-    const ended = (this.system.mode === "crashed" || this.system.mode === "lost") && this.elapsed - this.endAt > 1.4;
+    const ended = (this.system.mode === "crashed" || this.system.mode === "lost" || this.system.mode === "arrived") && this.elapsed - this.endAt > 1.4;
     const mode = this.system.mode === "edit" || ended ? "overview" : this.cameraMode;
     const leavingOnboard = !this.yaw.visible;
     this.yaw.visible = mode !== "onboard";
@@ -1925,6 +1936,7 @@ export class OrbitWorld {
     }
     const blurb = this.presetIndex >= 0 ? PRESET_LIST[this.presetIndex]?.blurb ?? "" : "A custom four-voice system.";
     return {
+      home: this.system.isHome ? { next: this.system.home?.next ?? 0, missSide: this.system.home?.recentMiss(this.system.t)?.side ?? 0 } : null,
       needle: this.system.isNeedle ? {next:this.system.needle?.next ?? 0, score:this.system.needle?.score ?? 0,
         best:this.needleBest?.speed ?? 0, missed:this.system.needle?.missed ?? false, record:this.needleRecord} : null,
       mode: this.system.mode,

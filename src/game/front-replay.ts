@@ -1,3 +1,4 @@
+import { homeGates, homePreset } from "./home-course";
 import { buildNeedleView } from "./needle-view";
 import { onboardCamera } from "./onboard";
 import * as T from "three";
@@ -23,6 +24,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   const assets = new Set<{dispose(): void}>();
   function own<A extends {dispose():void}>(a: A) { assets.add(a); return a; }
   if (take.name === "Thread the Needle") scene.add(buildNeedleView(own).group);
+  if (take.name === homePreset.name) scene.add(buildNeedleView(own, homeGates).group);
   let disposed = false;
   const manager = new T.LoadingManager();
   const loaded = new Promise<void>(resolve => { manager.onLoad = resolve; });

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
+import { homeGates } from "../game/home-course";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle"];
+const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle", "Home"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -40,6 +41,7 @@ const CAMERA_LABEL: Record<HudSnapshot["camera"], string> = {
 
 const INITIAL: HudSnapshot = {
   needle: null,
+  home: null,
   mode: "edit",
   presetIndex: 0,
   camera: "overview",
@@ -166,7 +168,9 @@ export function OrbitStage() {
   const world = () => worldRef.current;
   const editing = hud.mode === "edit";
   const flying = hud.mode === "flight";
-  const ended = hud.mode === "crashed" || hud.mode === "lost";
+  const ended = hud.mode === "crashed" || hud.mode === "lost" || hud.mode === "arrived";
+  const activeGate = hud.home && homeGates[hud.home.next];
+  const followingGate = hud.home && homeGates[hud.home.next + 1];
   const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
   const presets = PRESETS as { name: string; blurb: string }[];
 
@@ -187,7 +191,7 @@ export function OrbitStage() {
               <i /><i /><i /><i />
             </span>
             <div>
-              <p className="eyebrow">{hud.needle ? "Slingshot course" : "Orbital slingshot"}</p>
+              <p className="eyebrow">{hud.needle || hud.home ? "Slingshot course" : "Orbital slingshot"}</p>
               <h1>Meridian Voyager</h1>
             </div>
           </div>
@@ -259,6 +263,15 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
+          {hud.home && activeGate && !ended && <section className="course-panel" aria-label="Route progress">
+            <strong>{editing ? "The Long Way Home" : (hud.home.next + 1) + " / 4 · " + activeGate.name}</strong>
+            <span>{editing ? "Fly the four arches in order. The last brings the tune home." :
+              hud.home.missSide ? (hud.home.missSide < 0 ? "Left" : "Right") + " post · circle back for this arch." :
+              ["Coast through the gold arch.", "Choose a wide or close pass by the Bass Star.",
+               "Bend back through the green arch.", "Cross the pale arch by the launch pad."][hud.home.next]}</span>
+            {flying && <small>{followingGate ? "Then · " + followingGate.name : "Final gate"}</small>}
+            {flying && <button type="button" className="btn" onClick={() => world()?.launch()}>Retry route</button>}
+          </section>}
           {hud.needle && !ended && <section className="course-panel" aria-label="Course progress">
             <strong>{editing ? "Thread the Needle" : hud.needle.score ? "Course clear" : hud.needle.next ? "02 · Mint gate" : "01 · Amber gate"}</strong>
             <span>{editing ? "Fly through amber, then mint. Speed at mint scores." : hud.needle.score ?
@@ -351,8 +364,9 @@ export function OrbitStage() {
 
           {ended ? (
             <div className="endcard" role="status">
-              <h2>{hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
-              {hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
+              <h2>{hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              {hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
+                hud.home.next + " of 4 gates cleared. Next was " + homeGates[hud.home.next].name + "."}</p> : hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
                 `${hud.needle.next} of 2 gates cleared. Relaunch for another pass.`}</p> : <p>
                 {hud.notes} {hud.notes === 1 ? "note" : "notes"} along the way.{" "}
                 {hud.newBest ? (
@@ -368,7 +382,7 @@ export function OrbitStage() {
                     {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
                   </button>}
                 <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Relaunch</button>
-                <button type="button" className="btn" onClick={() => world()?.reset()}>{hud.needle ? "Course overview" : "Edit orbit"}</button>
+                <button type="button" className="btn" onClick={() => world()?.reset()}>{hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
               </div>
             </div>
           ) : null}

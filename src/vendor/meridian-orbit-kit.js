@@ -1,3 +1,4 @@
+import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
 /* eslint-disable */
@@ -176,6 +177,7 @@ var OrbitSystem = class {
   load(preset) {
     const c = JSON.parse(JSON.stringify(preset));
     this.isNeedle = c.id === courseId;
+    this.isHome = c.id === homePreset.id;
     this.name = c.name || "Custom";
     this.planets = (c.planets || []).slice(0, 4).map((p) => ({ ...makePlanet(p.type, p.path), ...p, path: { ...makePlanet(p.type, p.path).path, ...p.path } }));
     this.pad = { x: 0, z: 90, angle: -90, speed: 40, ...c.pad || {} };
@@ -187,6 +189,7 @@ var OrbitSystem = class {
   reset() {
     this.mode = "edit";
     this.needle = null;
+    this.home = null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -209,6 +212,7 @@ var OrbitSystem = class {
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
+    this.home = this.isHome ? new HomeRun() : null;
     this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
     this.acc = 0;
@@ -246,6 +250,16 @@ var OrbitSystem = class {
         const x = f.x, z = f.z, speed = Math.hypot(f.vx, f.vz);
         f.substep(events);
         if (!f.done) this.needle.advance(x, z, speed, f, events);
+      } else if (this.home) {
+        const x = f.x, z = f.z;
+        f.substep(events);
+        if (!f.done) {
+          this.home.advance(x, z, f, events);
+          if (this.home.next === homeGates.length) {
+            this.mode = "arrived";
+            break;
+          }
+        }
       } else f.substep(events);
       this.acc -= STEP;
     }
@@ -538,6 +552,7 @@ PRESETS.push({
     "speed": 21
   }
 });
+PRESETS.push(homePreset);
 var DEFAULT_PRESET = PRESETS[0];
 
 // meridian/browser-hygiene.ts
@@ -2375,12 +2390,20 @@ var MeridianOrbit = class {
     for (const e of events) {
       if (e.type === "ring") this._ring(system, e);
       if (e.type === "gate") this._gate(e.number);
+      if (e.type === "homeGate") this._homeNote(e.number);
+      if (e.type === "homePost") this._noise(now + 0.006, {
+        type: "bandpass", freq: 1400, q: 0.9, decay: 0.042, level: 0.34, pan: e.side * 0.62
+      });
     }
     this._voices(system, now);
     this._expression(system);
     this._pump(system);
   }
   _modeChange(from, to, system) {
+    if (this.homeCueBus && (to === "flight" || to === "edit")) {
+      this.homeCueBus.disconnect();
+      this.homeCueBus = null;
+    }
     this.mode = to;
     if (to === "flight") {
       const now = this.now();
@@ -2511,6 +2534,27 @@ var MeridianOrbit = class {
     const sp = this._speedNorm || 0;
     if (onEighth || sp > 0.55) this._hat(t, (onBeat ? 0.16 : onEighth ? 0.1 : 0.065) * (0.35 + 0.9 * sp), 6500 + 5e3 * sp, system.rocket.x / WORLD_RADIUS * 0.5);
     if (system.thrust) this._puff(t, system.thrust);
+  }
+  _homeNote(number) {
+    const scale = SCALES[this.scale];
+    if (!this.homeCueBus) {
+      this.homeCueBus = this.ctx.createGain();
+      this.homeCueBus.connect(this.bus);
+    }
+    // Root, fifth, third, root. Hold the first gate's key for the whole phrase.
+    if (number === 1 || !this.homePitches) {
+      this.homePitches = [0, 7, scale.steps[2], 0].map(interval => scale.root + interval);
+    }
+    const t = this.now() + 0.01;
+    const pluck = (when, pitch, decay) => this._fm(when, pitch, {
+      modRatio: 1, index: 1.05, indexEnd: 0.12, attack: 0.014, decay,
+      level: 0.30, cutoff: 2600, dest: this.homeCueBus
+    });
+    pluck(t, this.homePitches[number - 1], 0.8);
+    if (number === homeGates.length) {
+      const spacing = Math.min(0.35, this.secondsPerBeat / 2);
+      this.homePitches.forEach((pitch, i) => pluck(t + 0.38 + i * spacing, pitch, i === 3 ? 0.86 : 0.55));
+    }
   }
   _gate(number) {
     const t = this.now() + 0.012;
