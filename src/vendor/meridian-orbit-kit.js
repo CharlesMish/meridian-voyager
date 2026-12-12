@@ -1,5 +1,5 @@
 import { DinerRadio } from "../game/diner-radio.js";
-import { InterstateRun, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, boundarySpeed, coastPhase, exitHalfAngle } from "../game/interstate.js";
+import { InterstateRun, supperRadius, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, boundarySpeed, coastPhase, exitHalfAngle } from "../game/interstate.js";
 import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
@@ -73,7 +73,8 @@ function accel(planets, pos, x, z, out) {
   out.az = az;
 }
 var Flight = class _Flight {
-  constructor(planets, x, z, vx, vz, t = 0) {
+  constructor(planets, x, z, vx, vz, t = 0, bounds = BOUNDS) {
+    this.bounds = bounds;
     this.planets = planets;
     this.x = x;
     this.z = z;
@@ -92,7 +93,7 @@ var Flight = class _Flight {
     this.closePass = planets.map(() => false);
   }
   clone() {
-    const f = new _Flight(this.planets, this.x, this.z, this.vx, this.vz, this.t);
+    const f = new _Flight(this.planets, this.x, this.z, this.vx, this.vz, this.t, this.bounds);
     f.lastRing = this.lastRing.map((r) => r.slice());
     f.thrust = 0;
     f.boostReady = this.boostReady;
@@ -165,7 +166,7 @@ var Flight = class _Flight {
         }
       }
     }
-    if (Math.hypot(this.x, this.z) > BOUNDS) {
+    if (Math.hypot(this.x, this.z) > this.bounds) {
       this.done = "lost";
       events.push({ type: "lost", t: this.t, x: this.x, z: this.z });
     }
@@ -181,6 +182,7 @@ var OrbitSystem = class {
     this.isNeedle = c.id === courseId;
     this.isHome = c.id === homePreset.id;
     this.extra = c.id === openIds[0] ? 10 : c.id === openIds[1] ? 15 : 0;
+    this.supper = false;
     this.highway = !!this.extra || c.id === interstateId || c.id === driftId;
     this.moving = !!this.extra || c.id === driftId;
     this.name = c.name || "Custom";
@@ -190,12 +192,18 @@ var OrbitSystem = class {
     this.reset();
     return this;
   }
+  get bounds() { return this.supper ? supperRadius : BOUNDS; }
+  setSupper(enabled) {
+    if (!this.extra || this.mode !== "edit") return;
+    this.supper = !!enabled;
+    this.reset();
+  }
   /** Back to the edit state: the rocket on its pad, the clock at 0. The layout is kept. */
   reset() {
     this.mode = "edit";
     this.needle = null;
     this.home = null;
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper) : null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -213,12 +221,12 @@ var OrbitSystem = class {
   }
   _newFlight() {
     const v = this.padVelocity();
-    return new Flight(this.planets, this.pad.x, this.pad.z, v.vx, v.vz, 0);
+    return new Flight(this.planets, this.pad.x, this.pad.z, v.vx, v.vz, 0, this.bounds);
   }
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper) : null;
     this.home = this.isHome ? new HomeRun() : null;
     this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
@@ -276,7 +284,7 @@ var OrbitSystem = class {
         const burning = f.burnSteps > 0;
         f.substep(events);
         const goal = this.speedGoal && this.extra && this.interstate.peak < roadTarget;
-        this.interstate.advance(x, z, speed, f, BOUNDS, burning);
+        this.interstate.advance(x, z, speed, f, f.bounds, burning);
         if (goal && !f.done && this.interstate.peak >= roadTarget) {
           events.push({ type: "speedGoal", t: f.t });
         }
@@ -330,9 +338,9 @@ var OrbitSystem = class {
       const x = f.x, z = f.z, vx = f.vx, vz = f.vz, burning = f.burnSteps > 0;
       f.substep(ev);
       if (this.extra) phase = coastPhase(phase, f, burning);
-      if (this.interstate && f.done === "lost" && Math.abs(boundaryAngle(x, z, f, BOUNDS)) <= exitHalfAngle) {
+      if (this.interstate && f.done === "lost" && Math.abs(boundaryAngle(x, z, f, f.bounds)) <= exitHalfAngle) {
         f.done = "escaped";
-        exitSpeed = boundarySpeed(x, z, Math.hypot(vx, vz), f, BOUNDS);
+        exitSpeed = boundarySpeed(x, z, Math.hypot(vx, vz), f, f.bounds);
       }
       for (const e of ev) if (e.type === "ring") rings.push(e);
       if (k % every === 0 || f.done) points.push({ x: f.x, z: f.z, t: f.t });

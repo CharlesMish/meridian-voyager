@@ -1,8 +1,8 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
   Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Sprite, SpriteMaterial,
-  SRGBColorSpace, TorusGeometry, Vector3,
+  SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -178,19 +178,102 @@ export function makeDiner(own: Own) {
   const badge=new Mesh(own(new PlaneGeometry(1.7,1.91)),own(new MeshBasicMaterial({map:shield,alphaTest:.4,toneMapped:false,side:DoubleSide})));
   badge.position.set(-1.1,3.4,-3.17);badge.rotation.y=.18;group.add(badge);
   // Clementine, watching the launch from the end of the counter.
-  const ginger=0xf28633;
-  bulb(-4.04,1.25,1.88,.225,.32,.21,ginger,true);
-  bulb(-3.99,1.25,2,.158,.22,.12,cream);
-  bulb(-4,1.57,1.94,.26,.216,.23,ginger);
-  bulb(-3.94,1.5,2.109,.153,.098,.074,cream);
-  for(const s of [-1,1]) {
-    add(new ConeGeometry(.116,.24,4).rotateZ(-s*.21),ginger,-4+s*.157,1.76,1.93,false);
-    bulb(-3.94+s*.11,1.6,2.142,.028,.042,.031,0x311e30);
-    bulb(-4+s*.123,1.02,2,.084,.062,.09,cream);
+  // Separate the pieces that move, keeping one draw call per moving part.
+  const cat = new Group(), meal = new Group(), head = new Group(), eyes = new Group();
+  group.add(cat,meal);cat.add(head);head.add(eyes);
+  cat.position.set(-4.03,1.0,1.98);
+  head.position.set(0,.6,0);
+  eyes.position.set(0,.025,0);
+  function part(parent: Group, start:number) {
+    const g=own(new BufferGeometry());
+    g.setAttribute('position',new Float32BufferAttribute(xyz.splice(start),3));
+    g.setAttribute('color',new Float32BufferAttribute(rgb.splice(start),3));
+    parent.add(new Mesh(g,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
   }
-  rod(-4.14,1.11,1.95,-4.42,1.24,1.93,.054,ginger);
-  rod(-4.42,1.24,1.93,-4.43,1.46,1.92,.055,cream);
-  box(-4.03,.95,1.82,1.08,.07,.72,chrome);
+  const ginger=0xf48d34, marmalade=0xc45023, white=0xfff3d6, pinkEar=0xffac86, chocolate=0x342038;
+  const offset=xyz.length;
+  bulb(0,.258,0,.245,.319,.212,ginger,true);
+  bulb(.013,.214,.14,.159,.214,.094,white,true);
+  for (const s of [-1,1]) {
+    bulb(.135*s,.046,.103,.094,.073,.137,white,true);
+    for(const dx of [-.022,.022])bulb(.135*s+dx,.039,.238,.005,.016,.004,0xe8ba92);
+  }
+  // Striped tail, wrapped around the step.
+  const tail = new CatmullRomCurve3(Array.from({length:14}, (_,i)=>{
+    const t=i/13;
+    return new Vector3(-.205-.306*Math.sin(1.94*t),.1+.395*t*t+.035*Math.cos(t*6),.025+.125*t);
+  }));
+  const fur = new TubeGeometry(tail,48,.075,14);
+  for (let i=0; i<48; i++) {
+    const segment = new BufferGeometry();
+    const start = i*14*6;
+    segment.setAttribute('position', fur.getAttribute('position'));
+    segment.setAttribute('normal', fur.getAttribute('normal'));
+    segment.setIndex(Array.from(fur.index!.array.slice(start,start+14*6)));
+    add(segment, i>=39 ? white : i%14>=10 ? marmalade : ginger,0,0,0);
+  }
+  fur.dispose();
+  const tip=tail.getPoint(1);
+  bulb(tip.x,tip.y,tip.z,.075,.075,.075,white,true);
+  add(new TorusGeometry(.206,.024,8,28).rotateX(Math.PI/2),0x148583,0,.398,0);
+  bulb(.012,.346,.212,.044,.044,.031,0xffbd48,true);
+  part(cat,offset);
+  for (const s of [-1,1]) {
+    add(new ConeGeometry(.149,.303,8).rotateZ(-s*.32),ginger,s*.19,.193,-.006,true);
+    add(new ConeGeometry(.092,.211,8).rotateZ(-s*.32),pinkEar,s*.203,.193,.042,false);
+  }
+  bulb(0,0,0,.305,.25,.252,ginger,true);
+  for(const s of [-1,1]){
+    bulb(.056*s,-.072,.217,.115,.098,.064,white,true);
+    bulb(.207*s,-.052,.178,.035,.016,.019,0xffad70);
+    for(let j=0;j<2;j++){
+      rod(.147*s,-.066-j*.024,.251,(.351-j*.032)*s,-.046-j*.073,.263,.0044,white);
+      bulb(.18*s,.102-j*.044,.183,.062,.012,.014,marmalade,true);
+    }
+  }
+  for(const s of [-1,0,1]) add(new SphereGeometry(1,14,9).scale(.024,.013,.084).rotateX(.81),
+    marmalade,.068*s,.195,.119,false);
+  bulb(0,-.039,.279,.032,.021,.019,0x8e4240);
+  rod(0,-.055,.278,0,-.079,.277,.005,chocolate);
+  for(const s of [-1,1]) {
+    rod(0,-.079,.278,.027*s,-.096,.28,.005,chocolate);
+    rod(.027*s,-.096,.28,.05*s,-.088,.281,.005,chocolate);
+  }
+  part(head,offset);
+  for(const s of [-1,1]){
+    bulb(s*.127,0,.222,.041,.052,.027,chocolate);
+    bulb(s*.127-.009,.018,.247,.012,.013,.006,white);
+  }
+  part(eyes,offset);
+  // Glazed saucer, stamped tin and a serving of stars for the return.
+  meal.position.set(-3.6,1.001,2.236);
+  add(new CylinderGeometry(.259,.22,.144,36),0x108893,0,.081,0);
+  tube(0,.151,0,.253,.016,cream);
+  tube(0,.023,0,.221,.019,0x0d465b);
+  disc(0,.15,0,.225,.025,0x64252a);
+  for(let j=0;j<23;j++){
+    const a=j*2.4,r=.185*Math.sqrt(j/23);
+    bulb(Math.cos(a)*r,.20-.20*r,Math.sin(a)*r,.053,.034,.046,[0xb95323,0xec9140,0xfec278][j%3],true);
+  }
+  for(let i=0;i<3;i++) bulb((i-1)*.114,.096, .24-(i===1?0:.024),.018,.018,.018,white);
+  disc(.292,.127,-.268,.145,.25,0xe74d41);
+  for(const h of [.018,.25])tube(.292,h,-.268,.144,.014,chrome);
+  disc(.292,.245,-.268,.136,.016,dark);
+  bulb(.305,.134,-.127,.059,.039,.009,cream);
+  add(new ConeGeometry(.036,.049,3).rotateZ(-Math.PI/2),cream,.246,.134,-.133,false);
+  bulb(.335,.138,-.117,.009,.009,.006,dark);
+  part(meal,offset);
+  const heart=new Group();group.add(heart);
+  const mark=canvas(128,128,p=>{
+    const path=new Path2D("M64 112 C33 89 8 69 8 41 C8 10 47 3 64 30 C82 3 120 10 120 41 C120 69 95 89 64 112Z");
+    p.fillStyle="#ff4164";p.fill(path);p.lineWidth=6;p.strokeStyle="#fff2d1";p.stroke(path);
+    p.beginPath();p.arc(33,36,7,0,tau);p.fillStyle="#ffe9cb";p.fill();
+  });
+  const love=new Sprite(own(new SpriteMaterial({map:mark,transparent:true,toneMapped:false,depthWrite:false})));
+  heart.add(love);
+  box(-3.85,.948,1.99,1.77,.1,1.053,chrome,.04);
+  box(-3.85,.941,2.52,1.71,.055,.031,mint,.013,false);
+  for(const x of [-4.32,-3.34]) rod(x,.93,2.34,x,.53,1.6,.035,chrome);
   // The launch surface sits on a steel deck above the rock.
   disc(0,-.13,0,3.02,.56,dark); disc(0,.17,0,2.94,.072,0x50617c);
   disc(0,.217,0,2.58,.042,0x252744); disc(0,.25,0,1.46,.04,0x131a32);
@@ -201,11 +284,19 @@ export function makeDiner(own: Own) {
     bulb(x,.27,z,.075,.055,.075,mint);
     glow(x,.29,z,.81,.72,mint,.6);
   }
+  const shade = new Mesh(own(new PlaneGeometry(4.8,4.5)),own(new MeshBasicMaterial({
+    map:bloom,transparent:true,color:0x020412,opacity:.97,depthWrite:false, toneMapped:false})));
+  shade.rotation.x=-Math.PI/2;shade.position.y=.29;group.add(shade);
   box(0,.12,3.39,2.37,.16,1.58,0x3c415b);
   for(const x of [-.9,.9]) for(let i=0;i<3;i++) box(x,.22,2.96+i*.48,.11,.053,.28,0xffb44b,0,false);
   for(const s of [-1,1]) {
-    box(.44*s,.41,0,.15,.38,1.18,chrome);
-    box(.44*s,.57,0,.23,.11,1.31,0xd36248);
+    box(.44*s,.41,0,.154,.38,1.18,0x585e75,.04);
+    for(const z of [-.45,.45]) {
+      box(.44*s,.393,z,.18,.226,.124,chrome,.027);
+      bulb(.44*s,.414,z+.064,.028,.028,.016,0xffbb64);
+    }
+    box(.44*s,.306,0,.29,.086,1.35,0x38465a,.032);
+    box(.44*s,.57,0,.23,.11,1.31,0xd36248,.043);
   }
   for(let i=0;i<8;i++) {
     const x=-12.32+.9*i;
@@ -232,7 +323,20 @@ export function makeDiner(own: Own) {
     m.position.set(cx+Math.cos(a)*(11+rand()*3),-2.5-rand()*4,Math.sin(a)*6);
     debris.add(m);
   }
-  function update(t:number, docked:boolean) {
+  function update(t:number, docked:boolean, delivered=false) {
+    const bite = delivered ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
+    cat.rotation.y = (delivered ? .32 : .54) + .09*Math.sin(t*.71);
+    // Lean out over the saucer. A simple pivot would bury her muzzle in the bell.
+    head.position.set(.124*bite,.59+.011*Math.sin(t*3.8)-.16*bite,.176*bite);
+    head.rotation.y=.48*bite;
+    head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite;
+    head.rotation.z=.07*Math.sin(t*1.2);
+    eyes.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(t*1.53)),128);
+    meal.visible=heart.visible=delivered;
+    if(delivered) {
+      heart.position.set(-3.49,2.042+.065*Math.sin(3*t),2.06);
+      love.scale.setScalar(.269+.021*Math.sin(6*t));
+    }
     const flutter = Math.sin(3.4*t) + .4*Math.sin(13*t);
     pink.material.opacity=.29+.035*flutter;
     signMat.opacity = .976+.018*flutter;

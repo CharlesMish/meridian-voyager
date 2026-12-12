@@ -1,6 +1,7 @@
 export type FlightFrame = {
   time: number;
   heading?: number;
+  bank?: number; steer?: number; burning?: boolean;
   coast?: string;
   x: number;
   z: number;

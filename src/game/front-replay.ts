@@ -1,5 +1,5 @@
 import { makeDiner } from "./diner";
-import { isOpenTake, isHighwayTake } from "./interstate";
+import { isSupperTake, supperRadius, isOpenTake, isHighwayTake } from "./interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
 import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, homePreset } from "./home-course";
@@ -29,7 +29,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   function own<A extends {dispose():void}>(a: A) { assets.add(a); return a; }
   if (take.name === "Thread the Needle") scene.add(buildNeedleView(own).group);
   if (take.name === homePreset.name) scene.add(buildNeedleView(own, homeGates).group);
-  const exit = isHighwayTake(take.name) ? makeExit(own, BOUNDS) : null;
+  const exit = isHighwayTake(take.name) ? makeExit(own, isSupperTake(take.name) ? supperRadius : BOUNDS) : null;
   if (exit) scene.add(exit.group);
   const coast = take.frames[0]?.coast ? makeCoastRing(own) : null;
   if (coast) scene.add(coast.ring);
@@ -51,7 +51,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   scene.add(new T.HemisphereLight(0xe6edff, 0x7e6377, 1.65));
   const sun = new T.DirectionalLight(0xffebcc, 2.25); sun.position.copy(KEY_POS); scene.add(sun);
   const camera = new T.PerspectiveCamera(47, 1, 0.1, 1300);
-  const ship = new T.Group(); buildRocketHull(ship, own); ship.scale.setScalar(1.28); scene.add(ship);
+  const ship = new T.Group(); const courier = buildRocketHull(ship, own); ship.scale.setScalar(1.28); scene.add(ship);
   const sphere = own(new T.SphereGeometry(1, 48, 32));
   const guide = own(new T.RingGeometry(0.937, 1.063, 128));
   const white = new T.Color(0xffffff);
@@ -146,6 +146,8 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
       const u=T.MathUtils.clamp((time-a.time)/(b.time-a.time||1),0,1),mix=(x:number,y:number)=>T.MathUtils.lerp(x,y,u);
       const x=mix(a.x,b.x),z=mix(a.z,b.z),angle=mix(yaw[index],yaw[j]);
       ship.position.set(x,1.15,z);ship.rotation.y=Math.PI/2-angle;
+      ship.rotation.z=mix(a.bank??0,b.bank??0);
+      courier.update(time,Math.hypot(a.x-b.x,a.z-b.z)>.001,!!a.burning,a.steer??0);
       bodies3d.forEach((body,i)=>{const p=a.planets[i],q=b.planets[i]||p;
         if(p)body.group.position.set(mix(p[0],q[0]),0,mix(p[1],q[1]));
         body.planet.rotation.y = time * (0.22 + i * 0.05);});

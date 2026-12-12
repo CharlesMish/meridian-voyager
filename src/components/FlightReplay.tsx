@@ -1,4 +1,4 @@
-import { isOpenTake, isHighwayTake, coastRadius } from "../game/interstate";
+import { isSupperTake, supperRadius, isOpenTake, isHighwayTake, coastRadius } from "../game/interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
 import { drawExit, drawCoastRing } from "../game/interstate-view";
 import { homeGates, homePreset, gatePost } from "../game/home-course";
@@ -30,9 +30,10 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
   }
 
   const highway = isHighwayTake(take.name);
+  const boundary = isSupperTake(take.name) ? supperRadius : BOUNDS;
   if (highway) {
-    include(-40, -BOUNDS);
-    include(40, -BOUNDS);
+    include(-boundary*.27, -boundary);
+    include(boundary*.27, -boundary);
   }
   if (frames[0]?.coast) include(0, 0, coastRadius);
   const courseGates = take.name === homePreset.name ? homeGates : take.name === "Thread the Needle" ? gates : [];
@@ -89,7 +90,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.fillText("Diner",x,y-9*dpr);
     }
     if (a.coast) drawCoastRing(surface, X(0), Z(0), scale, a.coast, false, dpr);
-    if (highway) drawExit(surface, X(0), Z(0), BOUNDS * scale, 2.4 * dpr);
+    if (highway) drawExit(surface, X(0), Z(0), boundary * scale, 2.4 * dpr);
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);
     line(surface, a.x, a.z, x, z, a.color);

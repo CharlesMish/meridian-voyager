@@ -1,8 +1,65 @@
 import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group,
-  Mesh, MeshBasicMaterial, RingGeometry, ShaderMaterial, SphereGeometry,
+  Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
-import { coastRadius, exitHalfAngle } from './interstate';
+import { coastRadius, exitHalfAngle, supperRadius } from './interstate';
+
+// The gold lip still scores the crossing. Its backdrop is a rotating throat
+// just beyond the field, with rings sliding inward along the line of sight.
+function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:number, uniforms:Record<string,{value:number}>) {
+  const span = radius * Math.sin(exitHalfAngle);
+  const veil = own(new ShaderMaterial({
+    uniforms, transparent:true, side:DoubleSide, depthWrite:false, toneMapped:false,
+    vertexShader:`
+      varying vec2 p;
+      void main(){
+        p=(uv-.5)*3.0;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform float clock, aligned;
+      varying vec2 p;
+      float hash(float n) {return fract(sin(n*47.88)*2389.731);}
+      void main(){
+        float r=length(p);
+        if (r>1.49) discard;
+        float a=atan(p.y,p.x);
+        float t=clock*.37;
+        float w=a+2.7*log(.085+r)+.21*sin(a*3.-t)+t;
+        float h=sin(5.*w+2.*cos(2.*w+t+.5*r));
+        float drift=.011*h+.006*sin(11.*w-2.*t);
+        float d=abs(r-1.+drift);
+        float inner=smoothstep(.025,.36,r)*(1.-smoothstep(.85,1.13,r));
+        float scroll=log(.04+r)*-4.1-1.15*t+.23*sin(3.*w+t);
+        float arcs=pow(.5+.5*cos(6.283*scroll),12.);
+        float wisps=pow(.5+.5*sin(w*17.+h*1.5+cos(39.*r+t)-2.*t),3.);
+        float cloud=.18+.14*h+.10*cos(7.*w-1.1*t)+wisps*.25;
+        float bank=.45+.4*cos(a*2.+t*.5)+.15*cos(7.*w+3.*t);
+        vec3 ice=vec3(.26,.86,1.), rose=vec3(1.,.35,.35), sun=vec3(1.,.77,.35);
+        vec3 hue=mix(ice,rose,smoothstep(.1,.9,bank));
+        vec3 ink=vec3(.012,.020,.074)+vec3(.08,.055,.19)*inner;
+        ink+=mix(vec3(.12,.1,.5),hue,.54)*cloud*inner*.89;
+        ink+=hue*arcs*(.06+.22*wisps)*inner;
+        ink+=hue*(.25+cloud)*exp(-d*6.5);
+        ink+=sun*(.62+.52*bank)*exp(-d*44.)+vec3(1.,.89,.7)*exp(-d*154.);
+        ink+=mix(ice,sun,.5+.5*cos(w*3.))*exp(-abs(r-1.08+drift*.6)*110.)*.54;
+        ink*=smoothstep(.0,.28,r);
+        // Short pearl streaks spiral down the throat. Keep angular cells
+        // periodic so the seam doesn't jump as the view turns.
+        float spoke=fract((a+.33*log(.3+r)+.11*t)/6.2831853)*187.;
+        float seed=hash(floor(spoke));
+        float grain=abs(fract(spoke)-.5);
+        float glint=abs(fract(log(.16+r)*1.95-t*(.72+.64*seed)+seed*19.)-.5);
+        ink+=mix(ice,vec3(1.),seed)*exp(-grain*12.-glint*26.)*inner*(.3+seed*2.);
+        ink+=ice*aligned*.1*exp(-d*3.);
+        gl_FragColor=vec4(ink,1.-smoothstep(1.04,1.42,r));
+      }`
+  }));
+  const pass = new Mesh(own(new PlaneGeometry(span*3.12,span*3.12)),veil);
+  pass.position.set(0,1.1,-radius-8);
+  pass.rotation.x=-.12;
+  return pass;
+}
 
 // A low curtain of light follows the same circular arc that scores the flight.
 export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius: number) {
@@ -52,6 +109,7 @@ export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius:
         gl_FragColor = vec4(gold, min(1., intensity * (1. + aligned*.55)));
       }`,
   }));
+  if (radius === supperRadius) group.add(makePassage(track, radius, light.uniforms));
   group.add(new Mesh(arc, light));
   const beacon = track(new SphereGeometry(0.95, 14, 10));
   const amber = track(new MeshBasicMaterial({color: 0xffe7a1, toneMapped: false}));

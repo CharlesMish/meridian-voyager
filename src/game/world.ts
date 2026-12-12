@@ -1,5 +1,5 @@
 import { makeDiner } from "./diner";
-import { openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
+import { supperName, supperRadius, openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
 import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, type HomeRun } from "./home-course";
 import { loadBest, saveBest, type NeedleRun } from "./needle";
@@ -80,7 +80,8 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   road: null | {
-    extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; radio: boolean;
+    supper: boolean; delivered: boolean; mintSpeed: number | null;
+    extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; closeup: boolean; radio: boolean;
     phase: string; clean: boolean; cleanAhead: boolean; forecastSpeed: number | null;
     rejoin: boolean; steering: boolean; record: boolean;
     moving: boolean; lobe: number; crossing: number | null; peak: number;
@@ -131,6 +132,8 @@ type Planet = { type: string; mass: number; radius: number; path: PlanetPath };
 
 type SystemLike = {
   interstate: InterstateRun | null;
+  bounds: number;
+  setSupper: (enabled: boolean) => void;
   radio: boolean;
   speedGoal: boolean;
   usingReserve: boolean;
@@ -237,12 +240,12 @@ const starVert = /* glsl */ `
   attribute float aPhase;
   attribute float aSize;
   varying vec3 vColor;
-  varying float vPhase;
+  varying float vPhase, vSize;
   void main() {
     vColor = color;
-    vPhase = aPhase;
+    vPhase = aPhase; vSize = aSize;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * (260.0 / max(1.0, -mv.z));
+    gl_PointSize = clamp(aSize * (440.0 / max(1.0, -mv.z)), 1.2, 15.);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -250,13 +253,14 @@ const starVert = /* glsl */ `
 const starFrag = /* glsl */ `
   uniform float uTime;
   varying vec3 vColor;
-  varying float vPhase;
+  varying float vPhase, vSize;
   void main() {
     vec2 p = gl_PointCoord - 0.5;
     float d = length(p);
     if (d > 0.5) discard;
     float tw = 0.84 + 0.16 * sin(uTime * 0.8 + vPhase);
-    float a = (1.0 - smoothstep(0.08, 0.5, d)) * tw;
+    float a = (.93*exp(-38.*d*d) + .21*exp(-9.*d)) * tw;
+    a += smoothstep(5.,10.,vSize) * .28 * exp(-42.*min(abs(p.x),abs(p.y))) * (1.-2.*d);
     gl_FragColor = vec4(vColor, a);
   }
 `;
@@ -270,11 +274,12 @@ const groundVert = /* glsl */ `
 `;
 
 const groundFrag = /* glsl */ `
+  uniform float boundary;
   varying vec2 vP;
   void main() {
     float r = length(vP);
     float field = (1.0 - smoothstep(0.0, 1.35, abs(r - 100.0)));
-    float bound = (1.0 - smoothstep(0.0, 1.8, abs(r - 145.0)));
+    float bound = (1.0 - smoothstep(0.0, 1.8, abs(r - boundary)));
     float fade = (1.0 - smoothstep(18.0, 168.0, r));
     float lineX = 1.0 - smoothstep(0.0, 0.4, abs(mod(vP.x + 10.0, 20.0) - 10.0));
     float lineY = 1.0 - smoothstep(0.0, 0.4, abs(mod(vP.y + 10.0, 20.0) - 10.0));
@@ -298,7 +303,7 @@ const pointVert = /* glsl */ `
     vFade = aFade;
     vColor = color;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = mix(5.5, 2.2, aFade) * (220.0 / max(1.0, -mv.z));
+    gl_PointSize = clamp(mix(3.4, 1.85, aFade) * (210.0 / max(1.0, -mv.z)), 1.45, 16.);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -391,6 +396,8 @@ export class OrbitWorld {
   private selected: number | null = null;
   private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === openIds[0]);
   private exit!: ReturnType<typeof makeExit>;
+  private passage!: ReturnType<typeof makeExit>;
+  private delivered = false;
   private aligned = false;
   private coast!: ReturnType<typeof makeCoastRing>;
   private forecastSpeed: number | null = null;
@@ -399,14 +406,16 @@ export class OrbitWorld {
   private rejoin = false;
   private roadRecords: Record<number, ReturnType<typeof readRecords>> = {
     0: readRecords(false), 1: readRecords(true), 10: readRecords(10), 15: readRecords(15),
+    110: readRecords(110), 115: readRecords(115),
   };
   private diner!: ReturnType<typeof makeDiner>;
   private showDiner = true;
+  private closeup = false;
   private apronLight!: PointLight;
   private ground!: Mesh;
   private snapView = true;
   private get docked() {
-    return this.showDiner && !!this.system.interstate?.extra && this.system.mode === "edit";
+    return this.delivered || this.showDiner && !!this.system.interstate?.extra && this.system.mode === "edit";
   }
   private homeView!: ReturnType<typeof buildNeedleView>;
   private needleView!: ReturnType<typeof buildNeedleView>;
@@ -471,11 +480,7 @@ export class OrbitWorld {
 
   private yaw = new Group();
   private bank = new Group();
-  private mainFlame!: Mesh;
-  private leftFlame!: Mesh;
-  private rightFlame!: Mesh;
-  private engineLight!: PointLight;
-
+  private courier!: ReturnType<typeof buildRocketHull>;
   private trail: { x: number; y: number; z: number; r: number; g: number; b: number }[] = [];
   private ribbon!: Mesh;
   private ribbonPos!: Float32Array;
@@ -533,7 +538,8 @@ export class OrbitWorld {
     this.buildStars();
     this.buildGround();
     this.exit = makeExit(item => this.track(item), BOUNDS);
-    this.scene.add(this.exit.group);
+    this.passage = makeExit(item => this.track(item), supperRadius);
+    this.scene.add(this.exit.group, this.passage.group);
     this.coast = makeCoastRing(item => this.track(item));
     this.scene.add(this.coast.ring);
     this.diner = makeDiner(item => this.track(item));
@@ -589,7 +595,29 @@ export class OrbitWorld {
     this.pushHud();
   }
 
+  setSupper(enabled: boolean) {
+    this.system.setSupper(enabled);
+    this.delivered = false;
+    this.snapView = this.hudForce = true;
+  }
+
+  bringSupper() {
+    if (!this.system.interstate?.supper || !this.system.interstate.escaped) return;
+    this.delivered = !this.delivered;
+    this.showDiner = this.snapView = this.hudForce = true;
+    this.hudCache.t = -1;
+  }
+
+  inspectShip() {
+    this.delivered = false;
+    this.closeup = !this.closeup;
+    this.showDiner = this.hudForce = true;
+    this.hudCache.t = -1;
+  }
+
   toggleDiner() {
+    this.delivered = false;
+    this.closeup = false;
     this.showDiner = !this.showDiner;
     this.snapView = this.hudForce = true;
     this.hudCache.t = -1;
@@ -606,6 +634,8 @@ export class OrbitWorld {
   }
 
   launch() {
+    this.delivered = false;
+    this.closeup = false;
     if (this.system.interstate?.extra) this.snapView = true;
     if (this.system.mode === "flight" && (this.system.isNeedle || this.system.isHome || this.system.interstate)) {
       this.system.reset();
@@ -631,7 +661,7 @@ export class OrbitWorld {
     this.canvas.focus({ preventScroll: true });
     this.takeColor = "#c5c8f0";
     this.capture = new FlightCapture(
-      PRESET_LIST[this.presetIndex]?.name ?? "Custom system",
+      this.system.interstate?.supper ? supperName(this.system.interstate.extra) : PRESET_LIST[this.presetIndex]?.name ?? "Custom system",
       this.system.planets.map(planet => planet.type),
       this.system.planets.map(planet => planet.radius),
       this.sound.ctx, this.sound.recordingOutput,
@@ -648,6 +678,7 @@ export class OrbitWorld {
     const run = this.system.interstate;
     this.capture.frame({
       ...(run?.extra ? { coast: run.phase } : {}),
+      bank: this.bankAngle, steer: this.system.thrust, burning: this.system.boostState === "burning",
       x: this.system.rocket.x, z: this.system.rocket.z, heading: this.system.rocket.heading,
       planets: this.system.planetPositions().map(p => [p.x, p.z]),
       color: this.takeColor, notes: this.notes,
@@ -697,6 +728,7 @@ export class OrbitWorld {
   }
 
   reset() {
+    this.delivered = false;
     if (this.system.interstate?.extra) this.snapView = true;
     this.clearCapture();
     this.system.reset();
@@ -714,9 +746,13 @@ export class OrbitWorld {
     if (!preset) return;
     this.clearCapture();
     const fromOpen = !!this.system.interstate?.extra;
+    const supper = this.system.interstate?.supper;
     this.system.load(preset);
+    if (supper && this.system.interstate?.extra) this.system.setSupper(true);
+    this.delivered = false;
     if (fromOpen || this.system.interstate?.extra) this.snapView = true;
     if (!fromOpen) this.showDiner = true;
+    this.closeup = false;
     this.aligned = false;
     if (this.system.isNeedle) this.needleView.setGhost(this.needleBest?.line ?? []);
     this.sound.setMusic(this.system.music);
@@ -905,7 +941,7 @@ export class OrbitWorld {
       const tint = random();
       color.set(tint < 0.16 ? 0xffd2b8 : tint < 0.42 ? 0xb7d6ff : 0xe6eaff).toArray(colors, i * 3);
       phases[i] = random() * Math.PI * 2;
-      sizes[i] = 1.1 + Math.pow(random(), 2.3) * 3.8;
+      sizes[i] = i%37 === 0 ? 9.8 : 1.25 + Math.pow(random(), 2.5) * 3.4;
     }
     const geo = this.track(new BufferGeometry());
     geo.setAttribute("position", new BufferAttribute(positions, 3));
@@ -930,9 +966,10 @@ export class OrbitWorld {
   }
 
   private buildGround() {
-    const geo = this.track(new CircleGeometry(168, 96));
+    const geo = this.track(new CircleGeometry(supperRadius+10, 120));
     const mat = this.track(
       new ShaderMaterial({
+        uniforms: {boundary: {value:BOUNDS}},
         vertexShader: groundVert,
         fragmentShader: groundFrag,
         transparent: true,
@@ -1088,30 +1125,7 @@ export class OrbitWorld {
     this.yaw.add(this.bank);
     this.yaw.scale.setScalar(1.28);
 
-    buildRocketHull(this.bank, item => this.track(item));
-
-    const flameMat = this.track(
-      new MeshBasicMaterial({ color: 0xffc59a, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
-    );
-    this.mainFlame = new Mesh(this.track(new ConeGeometry(0.16, 0.86, 16)), flameMat);
-    this.mainFlame.rotation.x = -Math.PI / 2;
-    this.mainFlame.position.z = -1.5;
-    this.bank.add(this.mainFlame);
-
-    const puffGeo = this.track(new ConeGeometry(0.09, 0.36, 10));
-    const puffMat = this.track(
-      new MeshBasicMaterial({ color: 0xffe6c8, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
-    );
-    this.leftFlame = new Mesh(puffGeo, puffMat);
-    this.leftFlame.rotation.z = Math.PI / 2;
-    this.leftFlame.position.set(-0.64, 0, -0.3);
-    this.leftFlame.visible = false;
-    this.bank.add(this.leftFlame);
-    this.rightFlame = new Mesh(puffGeo, puffMat);
-    this.rightFlame.rotation.z = -Math.PI / 2;
-    this.rightFlame.position.set(0.64, 0, -0.3);
-    this.rightFlame.visible = false;
-    this.bank.add(this.rightFlame);
+    this.courier = buildRocketHull(this.bank, item => this.track(item));
 
     const glow = glowTexture();
     if (glow) this.track(glow);
@@ -1121,9 +1135,6 @@ export class OrbitWorld {
     this.beacon.renderOrder = 5;
     this.yaw.add(this.beacon);
 
-    this.engineLight = new PointLight(0xffb080, 0.2, 14, 2);
-    this.engineLight.position.set(0, 0, -1.5);
-    this.bank.add(this.engineLight);
   }
 
   private buildPreview() {
@@ -1482,12 +1493,15 @@ export class OrbitWorld {
       if (road?.extra) this.coast.update(road.phase, this.cleanAhead);
       this.rejoin = !!(road?.extra && this.guides && this.system.mode === "flight" &&
         this.system.t - this.lastNoteTime >= 8 && preview?.rings.length && !preview.end);
-      this.exit.group.visible = !!this.system.interstate && !this.docked;
+      this.exit.group.visible = !!road && !road.supper && !this.docked;
+      this.passage.group.visible = !!road?.supper && !this.docked;
+      (this.ground.material as ShaderMaterial).uniforms.boundary.value = this.system.bounds;
+      if (this.passage.group.visible) this.passage.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.diner.group.visible = !!this.system.interstate?.extra;
       if (this.diner.group.visible) {
         this.apronLight.position.set(this.system.pad.x + 2, 3.7, this.system.pad.z + 3.5);
         this.diner.group.position.set(this.system.pad.x, 0, this.system.pad.z);
-        this.diner.update(this.system.mode === "edit" ? this.elapsed : this.system.t, this.system.mode === "edit");
+        this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered);
       }
       if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.ground.visible = !this.docked;
@@ -1705,22 +1719,15 @@ export class OrbitWorld {
   private updateRocket(dt: number) {
     const rocket = this.system.rocket;
     const heading = MathUtils.degToRad(rocket.heading);
-    this.yaw.position.set(rocket.x, 1.15, rocket.z);
-    this.yaw.rotation.y = Math.PI / 2 - heading;
-    const bankTarget = -MathUtils.clamp(rocket.turn / 60, -1, 1) * 0.6;
+    if (this.delivered) this.yaw.position.set(this.system.pad.x,1.15,this.system.pad.z);
+    else this.yaw.position.set(rocket.x, 1.15, rocket.z);
+    this.yaw.rotation.y = this.delivered ? 0 : Math.PI / 2 - heading;
+    const bankTarget = this.system.mode === "flight"
+      ? -MathUtils.clamp(rocket.turn / 76 + this.system.thrust * .41, -1, 1) * .58 : 0;
     this.bankAngle = damp(this.bankAngle, bankTarget, 8, dt);
     this.bank.rotation.z = this.bankAngle;
     const flying = this.system.mode === "flight";
-    this.mainFlame.visible = true;
-    const flick = flying ? 0.7 + Math.random() * 0.85 : 0.32;
-    const burning = flying && this.system.boostState === "burning";
-    this.mainFlame.scale.set(0.8 + Math.random() * 0.25, flick * (burning ? 2.8 : 1), 0.8 + Math.random() * 0.2);
-    const thrust = this.system.thrust;
-    this.leftFlame.visible = flying && thrust < 0;
-    this.rightFlame.visible = flying && thrust > 0;
-    if (this.leftFlame.visible) this.leftFlame.scale.setScalar(0.7 + Math.random() * 0.6);
-    if (this.rightFlame.visible) this.rightFlame.scale.setScalar(0.7 + Math.random() * 0.6);
-    this.engineLight.intensity = burning ? 2.1 : flying ? 1.15 : 0.18;
+    this.courier.update(this.elapsed, flying, flying && this.system.boostState === "burning", this.system.thrust);
     this.trailTintAmt = Math.max(0, this.trailTintAmt - dt * 1.4);
     const far = MathUtils.clamp((this.camPos.distanceTo(this.yaw.position) - 40) / 70, 0, 1);
     this.beacon.material.opacity = (flying ? 0.9 : 0.45) * far;
@@ -1742,7 +1749,7 @@ export class OrbitWorld {
       this.ribbon.visible = false;
       return;
     }
-    this.ribbon.visible = true;
+    this.ribbon.visible = !this.delivered;
     // Seen from far away (overview), widen it so the whole route reads; up close it stays fine.
     const far = MathUtils.clamp((this.camPos.distanceTo(this.yaw.position) - 30) / 140, 0, 1);
     const widthScale = 1 + far * 1.6;
@@ -1869,7 +1876,7 @@ export class OrbitWorld {
     const portrait = this.camera.aspect < 0.9;
     // After a crash or a drift-away, hold the moment briefly, then pull back to show the whole coloured trail.
     const ended = (this.system.mode === "crashed" || this.system.mode === "lost" || this.system.mode === "arrived") && this.elapsed - this.endAt > 1.4;
-    const mode = this.system.mode === "edit" || ended ? "overview" : this.cameraMode;
+    const mode = this.docked || this.system.mode === "edit" || ended ? "overview" : this.cameraMode;
     const leavingOnboard = !this.yaw.visible;
     this.yaw.visible = mode !== "onboard";
     if (mode === "onboard") {
@@ -1884,6 +1891,17 @@ export class OrbitWorld {
       this.camera.fov = 39;
       this.desiredLook.set(x - 5.6, .28, z);
       this.desiredPos.set(x - 5.6 + d * Math.sin(a), .28 + d * (.29 + .017 * Math.cos(this.elapsed * .33)), z + d * Math.cos(a));
+      if (this.delivered) {
+        const d = Math.max(this.canvas.clientHeight < 540 ? 3.9 : 3.05, 3.4/this.camera.aspect);
+        const a = .32+.085*Math.sin(this.elapsed*.58);
+        this.desiredLook.set(x-3.79, 1.48, z+2.07);
+        this.desiredPos.set(x-3.75+d*Math.sin(a),1.43+d*.19,z+2.07+d*Math.cos(a));
+      } else if (this.closeup) {
+        const orbit = .89+.24*Math.sin(this.elapsed*.31);
+        const distance = Math.max(this.canvas.clientHeight < 540 ? 10.4 : 7.25, 7.7/this.camera.aspect);
+        this.desiredLook.set(x-.34, 1.33, z);
+        this.desiredPos.set(x-.34+distance*Math.sin(orbit),1.25+distance*(.31+.08*Math.sin(this.elapsed*.43)),z+distance*Math.cos(orbit));
+      }
       this.hudBounds(portrait);
     } else if (mode === "overview") {
       this.camera.fov = portrait ? 52 : 42;
@@ -1996,9 +2014,10 @@ export class OrbitWorld {
         add(x, 1, 48);
         grow(x, 48);
       }
-      add(-38, 9, -BOUNDS);
-      add(38, 9, -BOUNDS);
-      grow(0, -BOUNDS + 30);
+      const r = this.system.bounds, height = this.system.interstate.supper ? 56 : 9;
+      add(-r*.27, height, -r);
+      add(r*.27, height, -r);
+      grow(0, -r + 30);
     }
     this.fitCenter.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2 + 4);
     this.fitDir.set(portrait ? 0 : 0.42, portrait ? 0.9 : 0.62, portrait ? 0.44 : 0.66).normalize();
@@ -2060,12 +2079,13 @@ export class OrbitWorld {
     const run = this.system.interstate;
     return {
       road: run ? {
+        supper: run.supper, delivered: this.delivered, mintSpeed: run.mintSpeed,
         phase: run.phase, clean: run.cleanBreak, cleanAhead: this.cleanAhead, forecastSpeed: this.forecastSpeed,
         record: this.cleanRecord, rejoin: this.rejoin, steering: !!this.system.thrust,
         moving: run.moving, lobe: run.lobe, peak: run.peak, crossing: run.crossing,
         escaped: run.escaped, angle: run.angle, aligned: this.aligned,
         extra: run.extra, reserve: run.reserve, pending: run.pending, usingReserve: this.system.usingReserve,
-        exitSpeed: run.exitSpeed, docked: this.docked, radio: !!this.system.radio,
+        exitSpeed: run.exitSpeed, docked: this.docked, closeup: this.closeup, radio: !!this.system.radio,
         records: this.roadRecords[run.slot],
       } : null,
       home: this.system.isHome ? { next: this.system.home?.next ?? 0, missSide: this.system.home?.recentMiss(this.system.t)?.side ?? 0 } : null,

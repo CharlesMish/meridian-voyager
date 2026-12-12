@@ -1,10 +1,11 @@
-import { BOUNDS, PLANET_TYPES } from "../vendor/meridian-orbit-kit.js";
+import { PLANET_TYPES } from "../vendor/meridian-orbit-kit.js";
+import { coastRadius } from "./interstate";
 import { drawExit, drawCoastRing } from "./interstate-view";
 import { gates } from "./needle";
 import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
 type Forecast = {cleanBreak:boolean; end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
-type Field = {interstate: {extra:number;phase:string} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
+type Field = {bounds:number; interstate: {extra:number;phase:string} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
 export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0, rejoin = false) {
   const width = canvas.clientWidth;
@@ -12,7 +13,7 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
   const ctx = canvas.getContext("2d");
   if (!ctx || !size) return;
   if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
-  const scale = width * 0.46 / BOUNDS, center = width / 2;
+  const scale = width * 0.46 / field.bounds, center = width / 2;
   ctx.setTransform(size / width, 0, 0, size / width, 0, 0);
   ctx.clearRect(0, 0, width, width);
   const X = (x: number) => center + x * scale;
@@ -25,7 +26,7 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
     points.forEach((p, i) => i ? ctx.lineTo(X(p.x), X(p.z)) : ctx.moveTo(X(p.x), X(p.z)));
     ctx.strokeStyle = color; ctx.lineWidth = lineWidth; ctx.stroke();
   }
-  ctx.lineWidth = 1; circle({x:0,z:0}, BOUNDS * scale, "#848ca25c");
+  ctx.lineWidth = 1; circle({x:0,z:0}, field.bounds * scale, "#848ca25c");
   field.planetPositions().forEach((p, i) => {
     const planet = field.planets[i], type = PLANET_TYPES[planet.type];
     circle(p, planet.radius * type.rings.at(-1) * scale, type.color + "60");
@@ -38,6 +39,18 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
   }
   if (field.interstate?.extra) {
     drawCoastRing(ctx, center, center, scale, field.interstate.phase, forecast.cleanBreak);
+    // Mark the outbound intersection of the dotted path and the mint ring.
+    const path = forecast.points;
+    for (let i=1; i<path.length; i++) {
+      const a=path[i-1], b=path[i], r=Math.hypot(a.x,a.z), R=Math.hypot(b.x,b.z);
+      if (r>coastRadius || R<=coastRadius) continue;
+      const u=(coastRadius-r)/(R-r);
+      ctx.save();
+      ctx.translate(X(a.x+(b.x-a.x)*u),X(a.z+(b.z-a.z)*u));ctx.rotate(Math.PI/4);
+      ctx.fillStyle='#091926';ctx.fillRect(-3,-3,6,6);
+      ctx.strokeStyle='#9bffe3';ctx.lineWidth=1.6;ctx.strokeRect(-3,-3,6,6);ctx.restore();
+      break;
+    }
     circle(field.pad,3.7,"#ffd897");
     circle(field.pad,1.45,"#ffd897",true);
   }
@@ -78,7 +91,7 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
   }
   if (field.interstate) {
     const aligned = forecast.end === "escaped";
-    drawExit(ctx, center, center, BOUNDS * scale, Math.max(2, width * .017), aligned);
+    drawExit(ctx, center, center, field.bounds * scale, Math.max(2, width * .017), aligned);
     if (aligned || forecast.end === "lost") {
       circle(forecast.points.at(-1)!, 3.2, aligned ? "#fffce8" : "#ff9a86", true);
     }

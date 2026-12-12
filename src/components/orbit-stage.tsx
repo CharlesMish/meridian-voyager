@@ -181,6 +181,7 @@ export function OrbitStage() {
   const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
   const road = hud.road;
   const open = !!road?.extra;
+  const supper = !!road?.supper;
   const presets = PRESETS as { id: string; name: string; blurb: string }[];
   function selectPreset(index: number) {
     setMixOpen(false);
@@ -216,6 +217,9 @@ export function OrbitStage() {
             {open && editing && <div className="station-tools">
               <button className="btn" onClick={() => world()?.toggleDiner()}>
                 {road.docked ? "Flight chart" : "Diner"}
+              </button>
+              <button className="btn" aria-pressed={road.closeup} onClick={() => world()?.inspectShip()}>
+                {road.closeup ? "Zoom out" : "Ship"}
               </button>
               <button className="btn radio" disabled={hud.scale !== "highway"} title="Plucked strings near the diner in Gmaj7 / D6"
                 aria-pressed={road.radio && hud.scale === "highway"} onClick={() => world()?.toggleRadio()}>
@@ -304,7 +308,7 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
-          {road && flying && <FlightStatus road={road} time={hud.time} target={target} cues={open ? line !== "off" : cues} fast={open && line === "fast"} harmony={hud.scale === "highway"} />}
+          {road && flying && <FlightStatus road={road} time={hud.time} target={target} cues={open ? line !== "off" : cues} fast={open && (supper || line === "fast")} harmony={hud.scale === "highway"} />}
           {hud.home && activeGate && !ended && <section className="course-panel" aria-label="Route progress">
             <strong>{editing ? "The Long Way Home" : (hud.home.next + 1) + " / 4 · " + activeGate.name}</strong>
             <span>{editing ? "Fly the four arches in order. The last brings the tune home." :
@@ -404,7 +408,7 @@ export function OrbitStage() {
             </aside>
           ) : null}
 
-          {ended ? (
+          {ended && !road?.delivered ? (
             <div className="endcard" role="status">
               <h2 className={road?.clean ? "mint" : undefined}>{road?.escaped ? (road.clean ? "Clean Break" : "Orbit broken") : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
               {road ? <EscapeResult road={road} time={hud.time} /> : hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
@@ -418,12 +422,14 @@ export function OrbitStage() {
                 ) : null}{" "}
                 The layout is still yours.
               </p>}
+              {supper && road?.escaped && <button className="btn btn-primary bring-home" type="button"
+                onClick={() => world()?.bringSupper()}>Bring supper home</button>}
               <div className="end-actions">
                 {hud.takeId !== keptId &&
                   <button type="button" className="btn" disabled={!hud.takeReady || saving} onClick={keep}>
                     {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
                   </button>}
-                <button type="button" className="btn btn-primary" onClick={launch}>Relaunch</button>
+                <button type="button" className={supper && road?.escaped ? "btn" : "btn btn-primary"} onClick={launch}>Relaunch</button>
                 <button type="button" className="btn" onClick={() => world()?.reset()}>{open ? "Back to start" : road || hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
               </div>
             </div>
@@ -459,12 +465,20 @@ export function OrbitStage() {
               </button>
             </div>
           ) : null}
+          {road?.delivered && <section className="supper-served">
+            <div className="mile">Interstate 8 · Supper Run</div>
+            <h2>Supper for Clementine</h2>
+            <div>
+              <button className="btn" onClick={() => world()?.bringSupper()}>Flight results</button>
+              <button className="btn btn-primary" onClick={() => world()?.reset()}>Back to diner</button>
+            </div>
+          </section>}
           {road && editing && <section className="road-intro">
             {open ? <>
-              <div className="mile">Interstate 8</div>
-              <h2>The Open Road</h2>
-              <p>Escape through the gold arc at any speed.</p>
-              <p><b className="mint">Clean Break</b> · Coast from the mint ring to gold.<br />Finish boosting and let go before the ring.</p>
+              <div className="mile">Interstate 8 · {supper ? "Far exit" : "Local exit"}</div>
+              <h2>{supper ? "Supper Run" : "The Open Road"}</h2>
+              <p>{supper ? "Reach the wormhole for Clementine’s supper." : "Escape through the gold arc at any speed."}</p>
+              <p><b className="mint">Clean Break</b> · Finish boosting and release the turn <br />before the dashed ring. Coast to gold.</p>
             </> : <>
               <h2>Interstate 8</h2>
               <p>{road.moving ? "The right pair drifts. Find a new line to the gold arc." : "Ride the figure eight. Escape through the gold arc."}</p>
@@ -485,9 +499,9 @@ export function OrbitStage() {
               <button className="btn" aria-pressed={road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === driftId))}>Drift</button>
             </div>}
             {open ? <label>Timing cues
-              <select value={line} onChange={e => setLine(e.target.value)}>
+              <select value={supper && line !== "off" ? "fast" : line} onChange={e => setLine(e.target.value)}>
                 <option value="off">Off</option>
-                <option value="first">First exit</option>
+                {!supper && <option value="first">First exit</option>}
                 <option value="fast">Fast exit</option>
               </select>
             </label> : <label><input type="checkbox" checked={cues} onChange={e => setCues(e.target.checked)} /> Show timing cues</label>}
@@ -511,7 +525,9 @@ export function OrbitStage() {
               <span>Notes</span>
             </div>
           </div>}
-          <div className="dock">
+          <div className="dock" hidden={road?.delivered}>
+            {editing && open && <button type="button" className="btn switch-run"
+              onClick={() => world()?.setSupper(!supper)}>{supper ? "Open Road" : "Supper Run"}</button>}
             {editing ? (
               <button type="button" className="btn btn-primary" onClick={launch}>Launch{open && <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
                 <path d="M3 10H16 M10 4l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

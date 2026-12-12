@@ -5,6 +5,9 @@ export const driftId = 'interstate-8-drift';
 export const openIds = ['open-road', 'open-road-15'];
 export const roadTarget = 130;
 export const coastRadius = 100;
+export const supperRadius = 185;
+export const supperName = extra => 'Supper Run · +' + extra + '%';
+export const isSupperTake = name => name === supperName(10) || name === supperName(15);
 // Fast line: boost, boost while starting a right turn, boost again, let go.
 export const fastCues = {
   10: [2.05, 8.88, 9.60, 10.10],
@@ -42,7 +45,7 @@ export function highwayPreset(moving, makePlanet, setMass) {
 }
 
 const openName = extra => 'The Open Road · +' + extra + '%';
-export const isOpenTake = name => name === openName(10) || name === openName(15);
+export const isOpenTake = name => isSupperTake(name) || name === openName(10) || name === openName(15);
 
 export function openPreset(extra, makePlanet, setMass) {
   const road = highwayPreset(true, makePlanet, setMass);
@@ -110,6 +113,7 @@ export class InterstateRun {
   escaped = false;
 
   exitSpeed = null;
+  mintSpeed = null;
   phase = 'launch';
 
   get cleanBreak() {
@@ -119,9 +123,10 @@ export class InterstateRun {
   reserve = 0;
   closest = [];
 
-  constructor(moving, speed, extra = 0) {
+  constructor(moving, speed, extra = 0, supper = false) {
+    this.supper = !!extra && supper;
     this.extra = extra;
-    this.slot = extra || Number(moving);
+    this.slot = this.supper ? 100 + extra : extra || Number(moving);
     this.moving = moving;
     this.peak = speed;
   }
@@ -146,7 +151,12 @@ export class InterstateRun {
   }
 
   advance(x, z, speed, f, radius, burning = false) {
-    if (this.extra) this.phase = coastPhase(this.phase, f, burning);
+    if (this.extra) {
+      const next = coastPhase(this.phase, f, burning);
+      if (next === 'inside') this.mintSpeed = null;
+      else if (this.phase === 'inside') this.mintSpeed = boundarySpeed(x,z,speed,f,coastRadius);
+      this.phase = next;
+    }
     if (this.extra && !f.done) this.skim(f);
     const v = Math.hypot(f.vx, f.vz);
     this.peak = Math.max(this.peak, v);
@@ -172,18 +182,19 @@ export function readRecords(slot) {
   try {
     const stored = JSON.parse(localStorage.getItem(recordKey(slot)) || '{}');
     const valid = value => Number.isFinite(value) && value > 0 ? value : null;
-    return { crossing: valid(stored.crossing), peak: valid(stored.peak), exitSpeed: valid(stored.exitSpeed),
+    return { mintSpeed: valid(stored.mintSpeed), crossing: valid(stored.crossing), peak: valid(stored.peak), exitSpeed: valid(stored.exitSpeed),
       cleanExit: valid(stored.cleanExit), time: valid(stored.time) };
   } catch {
-    return { crossing: null, peak: null, exitSpeed: null, cleanExit: null, time: null };
+    return { mintSpeed: null, crossing: null, peak: null, exitSpeed: null, cleanExit: null, time: null };
   }
 }
 
-const recordKey = slot => 'meridian.interstate.v1.' + (slot > 1 ? 'open-' + slot : slot ? 'drift' : 'fixed');
+const recordKey = slot => 'meridian.interstate.v1.' + (slot > 100 ? 'supper-' + (slot-100) : slot > 1 ? 'open-' + slot : slot ? 'drift' : 'fixed');
 
 export function saveEscape(run, time, previous) {
   if (!run.escaped) return previous;
   const best = {
+    mintSpeed: Math.max(previous.mintSpeed || 0, run.mintSpeed || 0) || null,
     crossing: Math.max(previous.crossing || 0, run.crossing || 0) || null,
     // An existing best has no input history and cannot establish a clean result.
     cleanExit: run.cleanBreak ? Math.max(previous.cleanExit || 0, run.exitSpeed) : previous.cleanExit ?? null,

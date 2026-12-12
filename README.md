@@ -4,18 +4,28 @@ Fly a small rocket through four musical bodies. The route sets the order of the 
 
 ## Interstate 8 · The Open Road
 
-Start at the asteroid diner, or select **Flight chart** to inspect the moving system. Launch from either view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. The diner is scenery and has no gravity or collision surface.
+Start at the asteroid diner. **Ship** brings the camera around the little red courier. **Flight chart** shows the moving system. Launch from any view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. The diner is scenery and has no gravity or collision surface.
 
-* **+10%** and **+15%** increase all four masses over Drift. The centers of their orbits and the launch point are 16% farther from the middle. The right pair still moves. Planet radii scale with the cube root of mass. The outer boundary and steering force stay fixed. Each layout has separate bests.
+* **+10%** and **+15%** increase all four masses over Drift. The centers of their orbits and the launch point are 16% farther from the middle. The right pair still moves. Planet radii scale with the cube root of mass. Both masses use the same steering force. Each mass and distance has separate bests.
 * **Reserve** holds one extra boost. Skim within 65% of a radius above the surface to begin earning it. Within 10% earns a full charge. The faint part of the meter is provisional until you clear that planet’s inner ring. The usual boost gets spent first. When it is empty and the reserve is full, tap Space again after the burn ends.
-* **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. The peak, the last northbound pass through the middle, the speed at the gold arc and the time are separate records.
+* **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. Peak speed, speed at the mint ring, speed at the gold arc and time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
+
+### Supper Run
+
+Select **Supper Run** beside Launch for the longer route. Clementine needs her supper. Fly through the gold arc in front of the wormhole, then choose **Bring supper home** to visit her at the diner. The visit is a closing scene. **Flight results** returns to your score and lets you keep the flight. Select **Open Road** at the diner to return to the local exit.
+
+The far arc sits at radius 185, up from 145. It covers the same 30 degrees. The ship, the planets and the boost rules stay the same. Momentum matters because gravity can pull you back before you reach the wormhole. Both masses offer the three-boost **Fast exit** cues. The two-boost **First exit** line only reaches the local arc.
+
+Run `node scripts/supper-run-probe.mjs` to try 1,020 short openings per distance and mass. Hold left for 28–42 frames at 60 Hz, try a boost on frames 70–150 in steps of five, then try a second boost 36, 55 or 72 frames later or skip it. The probe counts escapes within nine seconds. It samples one family of shortcuts. A pilot who keeps steering can find others.
 
 ### Clean Break
 
 Fly inside the dashed mint ring. Set up your exit there, then finish your last burn and release the turn before crossing back out. Coast all the way through the gold arc for a Clean Break and a quiet closing chord. Any route and speed can qualify. The diner starts just outside the mint ring, so you have to enter it first.
 
 The dashed circle brightens on a clean coast. Turning or boosting outside dims it. You can still escape normally, or go back inside for another try on the same flight. With Guides on, after eight quiet seconds the scanner highlights the first note on a safe return if it can see one. When coasting would reach gold within six seconds, the display estimates your actual speed at the arc. Mint text means the predicted finish is clean.
+
+A small diamond on the scanner marks where the predicted path crosses the mint ring on the way out. **At mint ring** records your speed there. It clears when you come back inside. Expand **Center pass** on the results card for the old Middle measurement. It counts a northbound crossing of the horizontal centerline within 20 units of the middle. Returning to the southern half or passing more than 48 units to either side clears that reading.
 
 **Best clean exit** tracks the highest speed carried cleanly through the arc on each layout. Earlier records stay in the ordinary standings. Newly kept flights include the ring, result and recorded sound.
 

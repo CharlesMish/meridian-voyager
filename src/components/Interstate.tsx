@@ -27,11 +27,15 @@ export function EscapeResult({ road, time }: { road: Road; time: number }) {
       <thead><tr><th>{road.extra ? "+" + road.extra + "%" : road.moving ? "Drift" : "Fixed"}</th><th>This flight</th><th>Best</th></tr></thead>
       <tbody>
         {!!road.extra && <tr><th>At exit</th><td>{speed(road.exitSpeed)}</td><td>{speed(records.exitSpeed)}</td></tr>}
-        <tr><th title="Speed on your last northbound pass through the middle">{road.extra ? "Middle" : "Crossing"}</th><td>{speed(road.crossing)}</td><td>{speed(records.crossing)}</td></tr>
+        {road.extra ? <tr><th title="Speed leaving the dashed mint ring">At mint ring</th><td>{speed(road.mintSpeed)}</td><td>{speed(records.mintSpeed)}</td></tr> :
+          <tr><th>Crossing</th><td>{speed(road.crossing)}</td><td>{speed(records.crossing)}</td></tr>}
         <tr><th>Peak speed</th><td>{peak(road.peak)}</td><td>{records.peak == null ? "—" : peak(records.peak)}</td></tr>
         <tr><th>Time</th><td>{time.toFixed(2)} s</td><td>{records.time?.toFixed(2)} s</td></tr>
       </tbody>
     </table>
+    {!!road.extra && <details className="middle-pass"><summary>Center pass · {speed(road.crossing)}</summary>
+      Last northbound crossing within 20 units of center. Going south or more than 48 units to either side clears it. Best {speed(records.crossing)}.
+    </details>}
   </>;
 }
 
@@ -69,7 +73,7 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
   const left = cue ? cue.at - time : 0;
   const now = left <= 0.08;
   return <aside className="road-status">
-    <div className="road-label">{road.extra ? "Open Road · +" + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
+    <div className="road-label">{road.extra ? (road.supper ? "Supper Run · +" : "Open Road · +") + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
     {harmony && <div className="road-chords">
       {chordNames.map((name, i) => <b key={name} className={road.lobe === i ? "sounding" : ""}>{name}</b>)}
     </div>}
@@ -90,6 +94,8 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
         </div>
       </div>
     </>}
-    {road.crossing != null && <small>{road.extra ? "Middle" : "Crossing"} {speed(road.crossing)}</small>}
+    {road.extra ? <small className={road.phase === "coast" ? "mint" : ""}>
+      {road.mintSpeed != null ? "At mint ring " + speed(road.mintSpeed) : "Coast from mint to gold"}
+    </small> : road.crossing != null && <small>Crossing {speed(road.crossing)}</small>}
   </aside>;
 }
