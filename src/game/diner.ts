@@ -4,6 +4,7 @@ import {
   Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Sprite, SpriteMaterial,
   SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
+import { suppers } from './interstate';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 type Own = <T extends {dispose(): void}>(resource: T) => T;
@@ -246,23 +247,49 @@ export function makeDiner(own: Own) {
   }
   part(eyes,offset);
   // Glazed saucer, stamped tin and a serving of stars for the return.
-  meal.position.set(-3.6,1.001,2.236);
+  const dish = new Group();
+  group.add(dish);
+  dish.position.set(-3.6,1.001,2.236);
+  meal.position.copy(dish.position);
   add(new CylinderGeometry(.259,.22,.144,36),0x108893,0,.081,0);
   tube(0,.151,0,.253,.016,cream);
   tube(0,.023,0,.221,.019,0x0d465b);
-  disc(0,.15,0,.225,.025,0x64252a);
+  disc(0,.15,0,.239,.009,0x21747e);
+  disc(0,.155,0,.203,.008,0x12475c);
+  for(let i=0;i<3;i++) bulb((i-1)*.114,.096, .24-(i===1?0:.024),.018,.018,.018,white);
+  part(dish,offset);
   for(let j=0;j<23;j++){
     const a=j*2.4,r=.185*Math.sqrt(j/23);
     bulb(Math.cos(a)*r,.20-.20*r,Math.sin(a)*r,.053,.034,.046,[0xb95323,0xec9140,0xfec278][j%3],true);
   }
-  for(let i=0;i<3;i++) bulb((i-1)*.114,.096, .24-(i===1?0:.024),.018,.018,.018,white);
-  disc(.292,.127,-.268,.145,.25,0xe74d41);
+  const tinPaint = own(new MeshBasicMaterial({toneMapped:false}));
+  const tin = new Mesh(own(new CylinderGeometry(.145,.145,.25,40)),tinPaint);
+  tin.position.set(.292,.127,-.268);
+  meal.add(tin);
   for(const h of [.018,.25])tube(.292,h,-.268,.144,.014,chrome);
   disc(.292,.245,-.268,.136,.016,dark);
   bulb(.305,.134,-.127,.059,.039,.009,cream);
   add(new ConeGeometry(.036,.049,3).rotateZ(-Math.PI/2),cream,.246,.134,-.133,false);
   bulb(.335,.138,-.117,.009,.009,.006,dark);
   part(meal,offset);
+  // A little painted thought bubble. Its tail points at the real cat on the counter.
+  const wish = new Sprite(own(new SpriteMaterial({transparent:true, depthWrite:false, toneMapped:false,
+    map:canvas(256,256,p=>{
+      const circle=(x:number,y:number,r:number,fill:string)=>{
+        p.fillStyle=fill;p.beginPath();p.arc(x,y,r,0,tau);p.fill();
+      };
+      const porcelain='#fff8df', ink='#392138';
+      circle(42,220,10,porcelain);circle(72,189,16,porcelain);
+      p.fillStyle=porcelain; p.beginPath();p.ellipse(135,100,109,78,-.12,0,tau);p.fill();
+      p.translate(136,102);p.rotate(-.15);
+      p.fillStyle='#e35339';
+      p.fill(new Path2D("M-43 -4 Q8 -66 71 0 Q8 66 -43 4 L-74 29 Q-63 0 -74 -29 Z"));
+      circle(40,-4,5,ink);
+      p.strokeStyle=porcelain;p.lineWidth=5;p.lineCap='round';
+      p.beginPath();p.moveTo(19,-19);p.quadraticCurveTo(7,0,19,19);p.stroke();
+    }),
+  })));
+  group.add(wish);
   const heart=new Group();group.add(heart);
   const mark=canvas(128,128,p=>{
     const path=new Path2D("M64 112 C33 89 8 69 8 41 C8 10 47 3 64 30 C82 3 120 10 120 41 C120 69 95 89 64 112Z");
@@ -323,16 +350,24 @@ export function makeDiner(own: Own) {
     m.position.set(cx+Math.cos(a)*(11+rand()*3),-2.5-rand()*4,Math.sin(a)*6);
     debris.add(m);
   }
-  function update(t:number, docked:boolean, delivered=false) {
+  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0) {
     const bite = delivered ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
-    cat.rotation.y = (delivered ? .32 : .54) + .09*Math.sin(t*.71);
+    const glance = ordering ? Math.pow(.5-.5*Math.cos(t*1.67),4) : 0;
+    cat.rotation.y = (delivered || ordering ? .32 : .54) + .09*Math.sin(t*.71);
     // Lean out over the saucer. A simple pivot would bury her muzzle in the bell.
     head.position.set(.124*bite,.59+.011*Math.sin(t*3.8)-.16*bite,.176*bite);
-    head.rotation.y=.48*bite;
-    head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite;
-    head.rotation.z=.07*Math.sin(t*1.2);
-    eyes.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(t*1.53)),128);
+    head.rotation.y=.48*bite+.34*glance;
+    head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite+.29*glance-(ordering ? .125 : 0);
+    head.rotation.z=.07*Math.sin(t*1.2)+(ordering ? .15*(1-glance) : 0);
+    eyes.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128);
+    wish.visible = ordering;
+    if (ordering) {
+      wish.position.set(-3.43,1.945+.025*Math.sin(t*2),2.12);
+      wish.scale.setScalar(.49+.012*Math.sin(t*3));
+    }
+    dish.visible=delivered || ordering;
     meal.visible=heart.visible=delivered;
+    tinPaint.color.set(suppers[night].color);
     if(delivered) {
       heart.position.set(-3.49,2.042+.065*Math.sin(3*t),2.06);
       love.scale.setScalar(.269+.021*Math.sin(6*t));

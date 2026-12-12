@@ -880,6 +880,12 @@ input[type="range"]::-moz-range-thumb {
 .supper-served { width: 100%; text-align: center; text-shadow: 0 2px 14px #060918; }
 .supper-served h2 { font: 530 clamp(1.45rem, 3.3vw, 3rem)/1.1 var(--font-display); letter-spacing: -.035em; margin-bottom: .35em; }
 .supper-served > div { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.supper-stars { margin-bottom: .42em; color: #ffdb8f; filter: drop-shadow(0 1px 5px #6b3307); }
+@media (prefers-reduced-motion:no-preference) {
+  .supper-stars svg { animation: supper-star .42s cubic-bezier(.22,.8,.4,1.4) backwards; }
+  @keyframes supper-star { from { opacity:0; transform:translateY(6px) scale(.45) rotate(-30deg); } }
+}
+@media (max-height:440px) { .supper-stars svg { width: 15px; height:15px; } }
 .supper-served .mile::after { content:""; width: 28px; height: 1px; background: currentColor; }
 @media (max-width: 940px) {
   .open-road .bottom:not(.in-flight) .dock { flex-direction: column; gap: 5px; }
@@ -907,4 +913,105 @@ input[type="range"]::-moz-range-thumb {
   .supper-served .mile { display:none; }
   .supper-served .btn { min-height: 32px; height: 34px; }
   .supper-served h2 { font-size: 1.25rem; }
+}
+
+/* The order slip sits next to Clementine at the counter. */
+.hud[hidden] { display:none; }
+.counter {
+  position:absolute; inset:0; display:flex; align-items:center; padding: 4vw 6vw;
+  background:linear-gradient(90deg, #100e1ace, #18122a40 44%, transparent 66%);
+  overflow:auto;
+}
+.guest-check {
+  --paper:#fff1ce;
+  position:relative; color:#17383d; width:min(38vw,406px); flex:none;
+  background:radial-gradient(ellipse at 94% 100%,#f9dbac70,transparent 76%),var(--paper);
+  transform:rotate(-2.4deg); padding:1.65em 1.85em;
+  filter:drop-shadow(0 16px 17px #08021480);
+  font-size:clamp(14px,1.38vw,19px);
+}
+.guest-check::before,.guest-check::after {
+  content:""; position:absolute; width:100%; height:7px; left:0; bottom:calc(100% - .5px);
+  background:radial-gradient(circle at 50% 0, transparent 4px,var(--paper) 4.7px) 0 0/14px 7px;
+}
+.guest-check::after { top:calc(100% - .5px);bottom:auto;transform:scaleY(-1); }
+.check-head,.check-line,.check-order,.guest-check button { display:flex; align-items:center; justify-content:space-between; }
+.check-head {
+  font-weight:700; letter-spacing:.18em; font-size:.78em; text-transform:uppercase;
+  padding-block:.4em; color:#ae3728; border-block:3px double;
+}
+.check-head svg { width:1.3em; height:1.3em; }
+.check-line { font: 600 .77em/1.4 ui-monospace,monospace; color:#47655e; letter-spacing:.11em; text-transform:uppercase; margin:1.1em 0; }
+.check-line b { color:#b23629; }
+.guest-check h1 { font:670 2.75em/1 var(--font-display); letter-spacing:-.058em; margin:0 0 .24em; }
+.guest-check p { line-height:1.4; font-size:1.02em; text-wrap:pretty; }
+.check-order { margin:1.18em 0; padding:.74em 0; border-block:1px dashed #567269; gap:.5em; }
+.check-order strong { font-weight:600; flex:1; }
+.check-order em {
+  font:700 .7em/1.2 ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase;
+  color:#b6442a; border:2px solid; border-radius:.22em; transform:rotate(-6deg); padding:.23em .43em;
+}
+.guest-check button { width:100%; padding:.75em 1em; border-radius:.38em; cursor:pointer; font-weight:600; background:#07595a; color:#fff8d9; }
+.guest-check button span { font-size:1.35em; line-height:1; }
+.guest-check button:hover { background:#064546; }
+.guest-check button:focus-visible { outline-color:#ac2b29; }
+.check-again,.night-strip button { pointer-events:auto; }
+.supper-title,.night-strip { display:flex; align-items:center; gap:.75rem; }
+.check-again {
+  cursor:pointer; font-size:.78rem; border-radius:.36rem; border:1px dashed #ffcc89a0;
+  padding:.32em .66em; color:#ffdbaf; background:#191324c9;
+}
+.night-strip { margin:.6rem 0 .48rem; gap:5px; }
+.night-strip button {
+  display:grid; place-items:center; cursor:pointer; width:39px; height:37px;
+  color:#e4e5fb; font-weight:600; background:#101427db; border:1px solid #e6ebff4d; border-radius:10px;
+}
+.night-strip button svg { color:#90e5d5; width:19px; }
+.night-strip button[aria-pressed=true] { background:#ffdc96; color:#41241c; border-color:#ffe5be; }
+.night-strip button[aria-pressed=true] svg { color:#72351f; }
+.check-again:hover, .night-strip button:hover { border-color:#ffdc96; }
+.off-course { color:#ffac91; }
+.post-detail { width:min(72%,230px); max-height:32px; margin:0 auto; }
+@media (min-width:761px) and (max-width:960px) {
+  .supper-title h2 { font-size:1.85rem; }
+}
+@media (max-width:760px) and (min-height:521px) {
+  .supper-title,.night-strip { justify-content:center; }
+  .night-strip { margin:.4rem 0; }
+}
+@media (max-aspect-ratio:9/10) and (min-height:451px) {
+  .counter {
+    padding:0 0 max(4vh,env(safe-area-inset-bottom)); align-items:flex-end; justify-content:center;
+    background:linear-gradient(0deg, #070a1ae6, transparent 65%);
+  }
+  .guest-check { width:min(86vw,364px); font-size:clamp(13.5px,2.05vh,17px); padding:1.15em 1.5em; transform:rotate(-1.7deg); }
+  .check-line { margin:.7em 0; }
+  .check-order { margin:.8em 0; padding:.55em 0; }
+}
+@media (max-height:450px), (min-aspect-ratio:9/10) and (max-width:860px), (min-aspect-ratio:9/10) and (max-height:535px) {
+  .guest-check { width:min(43vw,320px); font-size:clamp(12px,3.55vh,15px); padding:1.05em 1.2em; }
+  .counter { padding:0 3vw; }
+  .guest-check h1 { font-size:2.28em; }
+  .check-line { margin:.68em 0; }
+  .check-order { margin:.68em 0; padding:.4em 0; }
+  .guest-check button { padding:.6em .85em; }
+}
+@media (max-height:520px) {
+  .night-strip { gap:4px; margin:.2em 0; }
+  .night-strip button { width:clamp(26px,5vw,36px); height:29px; font-size:.8rem; border-radius:8px; }
+  .supper-title { gap:.44rem; }
+  .check-again { font-size:.71rem; }
+}
+@media (max-height:379px) {
+  .open-road .road-intro:has(.night-strip) p {display:none}
+  .open-road .road-intro small {font-size:.7rem}
+}
+@media (max-width:362px) and (min-height:521px) {
+  .supper-title h2 { font-size:1.68rem; }
+  .open-road .road-intro:has(.night-strip) p {font-size:.72rem;}
+  .night-strip button { height:32px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .guest-check { animation: serve-check .48s ease-out; }
+  @keyframes serve-check { from { translate:0 20px; opacity:0 } }
 }

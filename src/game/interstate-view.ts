@@ -2,12 +2,13 @@ import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group,
   Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
-import { coastRadius, exitHalfAngle, supperRadius } from './interstate';
+import { coastRadius, exitLimit, supperRadius } from './interstate';
 
-// The gold lip still scores the crossing. Its backdrop is a rotating throat
-// just beyond the field, with rings sliding inward along the line of sight.
-function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:number, uniforms:Record<string,{value:number}>) {
-  const span = radius * Math.sin(exitHalfAngle);
+// The lip lies on the scoring circle. Only its interior recedes away
+// from the ship, so the aperture meets the posts even on a diagonal.
+function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:number, uniforms:ShaderMaterial["uniforms"]) {
+  const limit = exitLimit(radius);
+  const span = radius * Math.sin(limit);
   const veil = own(new ShaderMaterial({
     uniforms, transparent:true, side:DoubleSide, depthWrite:false, toneMapped:false,
     vertexShader:`
@@ -27,7 +28,8 @@ function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:numbe
         float t=clock*.37;
         float w=a+2.7*log(.085+r)+.21*sin(a*3.-t)+t;
         float h=sin(5.*w+2.*cos(2.*w+t+.5*r));
-        float drift=.011*h+.006*sin(11.*w-2.*t);
+        // Keep the edges at flight height stationary.
+        float drift=smoothstep(.025,.38,abs(p.y))*(.011*h+.006*sin(11.*w-2.*t));
         float d=abs(r-1.+drift);
         float inner=smoothstep(.025,.36,r)*(1.-smoothstep(.85,1.13,r));
         float scroll=log(.04+r)*-4.1-1.15*t+.23*sin(3.*w+t);
@@ -42,7 +44,7 @@ function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:numbe
         ink+=hue*arcs*(.06+.22*wisps)*inner;
         ink+=hue*(.25+cloud)*exp(-d*6.5);
         ink+=sun*(.62+.52*bank)*exp(-d*44.)+vec3(1.,.89,.7)*exp(-d*154.);
-        ink+=mix(ice,sun,.5+.5*cos(w*3.))*exp(-abs(r-1.08+drift*.6)*110.)*.54;
+        ink+=mix(ice,sun,.5+.5*cos(w*3.))*exp(-abs(r-.94+drift*.6)*110.)*.54;
         ink*=smoothstep(.0,.28,r);
         // Short pearl streaks spiral down the throat. Keep angular cells
         // periodic so the seam doesn't jump as the view turns.
@@ -52,23 +54,32 @@ function makePassage(own: <T extends {dispose():void}>(asset:T)=>T, radius:numbe
         float glint=abs(fract(log(.16+r)*1.95-t*(.72+.64*seed)+seed*19.)-.5);
         ink+=mix(ice,vec3(1.),seed)*exp(-grain*12.-glint*26.)*inner*(.3+seed*2.);
         ink+=ice*aligned*.1*exp(-d*3.);
-        gl_FragColor=vec4(ink,1.-smoothstep(1.04,1.42,r));
+        float edge = smoothstep(.015,.50,abs(p.y));
+        gl_FragColor=vec4(ink,1.-smoothstep(.998,1.012+.33*edge,r));
       }`
   }));
-  const pass = new Mesh(own(new PlaneGeometry(span*3.12,span*3.12)),veil);
-  pass.position.set(0,1.1,-radius-8);
-  pass.rotation.x=-.12;
-  return pass;
+  const surface = own(new PlaneGeometry(3,3,96,96));
+  const pos = surface.getAttribute('position');
+  for (let i=0; i<pos.count; i++) {
+    const u=pos.getX(i), v=pos.getY(i);
+    const angle=u*limit;
+    const depth=span*.86*Math.pow(Math.max(0,1-u*u-v*v),2);
+    pos.setXYZ(i, radius*Math.sin(angle), 1.15+span*v, -radius*Math.cos(angle)-depth);
+  }
+  const mouth = new Mesh(surface,veil);
+  mouth.renderOrder = -1;
+  return mouth;
 }
 
 // A low curtain of light follows the same circular arc that scores the flight.
 export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius: number) {
   const group = new Group();
+  const limit = exitLimit(radius);
   const vertices: number[] = [], coords: number[] = [], indices: number[] = [];
   const count = 120;
   for (let i = 0; i <= count; i++) {
     const u = i / count;
-    const a = (2*u - 1) * exitHalfAngle;
+    const a = (2*u - 1) * limit;
     for (const y of [-5, 24]) {
       vertices.push(radius * Math.sin(a), y, -radius * Math.cos(a));
       coords.push(u, y);
@@ -109,13 +120,13 @@ export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius:
         gl_FragColor = vec4(gold, min(1., intensity * (1. + aligned*.55)));
       }`,
   }));
-  if (radius === supperRadius) group.add(makePassage(track, radius, light.uniforms));
+  if (radius >= supperRadius) group.add(makePassage(track, radius, light.uniforms));
   group.add(new Mesh(arc, light));
   const beacon = track(new SphereGeometry(0.95, 14, 10));
   const amber = track(new MeshBasicMaterial({color: 0xffe7a1, toneMapped: false}));
   for (const sign of [-1, 1]) {
     const tip = new Mesh(beacon, amber);
-    tip.position.set(sign*radius*Math.sin(exitHalfAngle), 0.7, -radius*Math.cos(exitHalfAngle));
+    tip.position.set(sign*radius*Math.sin(limit), 1.15, -radius*Math.cos(limit));
     group.add(tip);
   }
   return {group, update(time: number, aligned = false) {
@@ -124,20 +135,21 @@ export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius:
   }};
 }
 
-export function drawExit(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, thickness: number, aligned = false) {
+export function drawExit(ctx: CanvasRenderingContext2D, x: number, y: number, boundary: number, scale: number, thickness: number, aligned = false) {
+  const limit = exitLimit(boundary), radius = boundary * scale;
   ctx.save();
   ctx.translate(x, y);
   ctx.shadowColor = '#ffbf52';
   ctx.shadowBlur = thickness * 2;
   ctx.lineWidth = thickness;
   ctx.strokeStyle = aligned ? '#fffbe4' : '#ffd286';
-  ctx.lineCap = 'round';
+  ctx.lineCap = 'butt';
   ctx.beginPath();
-  ctx.arc(0, 0, radius, -Math.PI/2 - exitHalfAngle, -Math.PI/2 + exitHalfAngle);
+  ctx.arc(0, 0, radius, -Math.PI/2 - limit, -Math.PI/2 + limit);
   ctx.stroke();
   for (const sign of [-1, 1]) {
     ctx.save();
-    ctx.rotate(sign * exitHalfAngle);
+    ctx.rotate(sign * limit);
     ctx.beginPath();
     ctx.moveTo(0, -radius + thickness * 1.25);
     ctx.lineTo(0, -radius - thickness * 0.7);

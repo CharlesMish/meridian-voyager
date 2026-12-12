@@ -1,5 +1,5 @@
 import { DinerRadio } from "../game/diner-radio.js";
-import { InterstateRun, supperRadius, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, boundarySpeed, coastPhase, exitHalfAngle } from "../game/interstate.js";
+import { InterstateRun, suppers, validNight, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, boundarySpeed, coastPhase, throughExit } from "../game/interstate.js";
 import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
@@ -183,6 +183,7 @@ var OrbitSystem = class {
     this.isHome = c.id === homePreset.id;
     this.extra = c.id === openIds[0] ? 10 : c.id === openIds[1] ? 15 : 0;
     this.supper = false;
+    this.night = 0;
     this.highway = !!this.extra || c.id === interstateId || c.id === driftId;
     this.moving = !!this.extra || c.id === driftId;
     this.name = c.name || "Custom";
@@ -192,9 +193,10 @@ var OrbitSystem = class {
     this.reset();
     return this;
   }
-  get bounds() { return this.supper ? supperRadius : BOUNDS; }
-  setSupper(enabled) {
-    if (!this.extra || this.mode !== "edit") return;
+  get bounds() { return this.supper ? suppers[this.night].radius : BOUNDS; }
+  setSupper(enabled, night = this.night) {
+    if (!this.extra || this.mode !== "edit" || !validNight(night)) return;
+    this.night = night;
     this.supper = !!enabled;
     this.reset();
   }
@@ -203,7 +205,7 @@ var OrbitSystem = class {
     this.mode = "edit";
     this.needle = null;
     this.home = null;
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper, this.night) : null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -226,7 +228,7 @@ var OrbitSystem = class {
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra, this.supper, this.night) : null;
     this.home = this.isHome ? new HomeRun() : null;
     this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
@@ -288,6 +290,13 @@ var OrbitSystem = class {
         if (goal && !f.done && this.interstate.peak >= roadTarget) {
           events.push({ type: "speedGoal", t: f.t });
         }
+        if (this.supper && this.interstate.angle != null) {
+          // End the visible trail and the saved flight at the exact same
+          // intersection as the scanner. Keep the integrated velocity.
+          const edge = events[events.length - 1];
+          edge.x = f.x = f.bounds * Math.sin(this.interstate.angle);
+          edge.z = f.z = -f.bounds * Math.cos(this.interstate.angle);
+        }
         if (this.interstate.escaped) {
           f.done = "escaped";
           events[events.length - 1].type = "escaped";
@@ -331,21 +340,27 @@ var OrbitSystem = class {
   predict(seconds = 6, every = 6) {
     const f = this.mode === "flight" && this.flight ? this.flight.clone() : this._newFlight();
     const t0 = f.t, points = [{ x: f.x, z: f.z, t: f.t }], rings = [], ev = [];
-    let phase = this.interstate?.phase, exitSpeed = null;
+    let phase = this.interstate?.phase, exitSpeed = null, exitAngle = null;
     const n = Math.round(seconds / STEP);
     for (let k = 1; k <= n && !f.done; k++) {
       ev.length = 0;
       const x = f.x, z = f.z, vx = f.vx, vz = f.vz, burning = f.burnSteps > 0;
       f.substep(ev);
       if (this.extra) phase = coastPhase(phase, f, burning);
-      if (this.interstate && f.done === "lost" && Math.abs(boundaryAngle(x, z, f, f.bounds)) <= exitHalfAngle) {
-        f.done = "escaped";
-        exitSpeed = boundarySpeed(x, z, Math.hypot(vx, vz), f, f.bounds);
+      if (this.interstate && f.done === "lost") {
+        exitAngle = boundaryAngle(x, z, f, f.bounds);
+        if (throughExit(exitAngle, f.bounds)) {
+          f.done = "escaped";
+          exitSpeed = boundarySpeed(x, z, Math.hypot(vx, vz), f, f.bounds);
+        }
+        // Draw the actual crossing, not the last integration point beyond it.
+        f.x = f.bounds * Math.sin(exitAngle);
+        f.z = -f.bounds * Math.cos(exitAngle);
       }
       for (const e of ev) if (e.type === "ring") rings.push(e);
       if (k % every === 0 || f.done) points.push({ x: f.x, z: f.z, t: f.t });
     }
-    return { points, rings, end: f.done, from: t0, exitSpeed, cleanBreak: phase === "coast" && f.done === "escaped" };
+    return { points, rings, end: f.done, from: t0, exitSpeed, exitAngle, cleanBreak: phase === "coast" && f.done === "escaped" };
   }
   /** Index and distance of the planet nearest the rocket (for the flyby camera). */
   nearest() {

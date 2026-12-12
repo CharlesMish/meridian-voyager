@@ -91,7 +91,7 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
   }
   if (field.interstate) {
     const aligned = forecast.end === "escaped";
-    drawExit(ctx, center, center, field.bounds * scale, Math.max(2, width * .017), aligned);
+    drawExit(ctx, center, center, field.bounds, scale, Math.max(2, width * .017), aligned);
     if (aligned || forecast.end === "lost") {
       circle(forecast.points.at(-1)!, 3.2, aligned ? "#fffce8" : "#ff9a86", true);
     }

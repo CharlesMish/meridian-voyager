@@ -11,13 +11,25 @@ Start at the asteroid diner. **Ship** brings the camera around the little red co
 * **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. Peak speed, speed at the mint ring, speed at the gold arc and time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
 
-### Supper Run
+### Supper Run · Five Nights
 
-Select **Supper Run** beside Launch for the longer route. Clementine needs her supper. Fly through the gold arc in front of the wormhole, then choose **Bring supper home** to visit her at the diner. The visit is a closing scene. **Flight results** returns to your score and lets you keep the flight. Select **Open Road** at the diner to return to the local exit.
+Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Open Road** for the local exit at radius 145.
 
-The far arc sits at radius 185, up from 145. It covers the same 30 degrees. The ship, the planets and the boost rules stay the same. Momentum matters because gravity can pull you back before you reach the wormhole. Both masses offer the three-boost **Fast exit** cues. The two-boost **First exit** line only reaches the local arc.
+Each night the shop is another five units away. Pick any night at the pad, aim north and cross the gold arc at any speed. Choose **Bring supper home** after an escape to fill the bowl and collect a paw stamp. Continue to the next unserved night or choose **Flight results** to save the flight. The card stays in this browser when local storage is available. Both masses count toward the same five suppers and keep separate records. The original Supper Run scores and replays belong to Night 1.
 
-Run `node scripts/supper-run-probe.mjs` to try 1,020 short openings per distance and mass. Hold left for 28–42 frames at 60 Hz, try a boost on frames 70–150 in steps of five, then try a second boost 36, 55 or 72 frames later or skip it. The probe counts escapes within nine seconds. It samples one family of shortcuts. A pilot who keeps steering can find others.
+| Night | Order | Exit radius |
+| --- | --- | ---: |
+| 1 | Tuna in gravy | 185 |
+| 2 | Salmon pâté | 190 |
+| 3 | Trout in broth | 195 |
+| 4 | Ocean whitefish | 200 |
+| 5 | Sardine supper | 205 |
+
+The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all five nights. The two-boost **First exit** line reaches the local arc only. Momentum matters because gravity can pull you back before you reach the wormhole.
+
+The gold posts mark the scoring limits. Supper Run adds 1.25 units to each side of the original 30° opening to count a wingtip graze. The wormhole lip, scanner, forecast and scoring all use that same limit. A narrow miss shows which side you passed on and how far outside the post you crossed, in degrees around the field.
+
+Run `node scripts/five-nights-probe.mjs` to compare each distance and mass. It samples 1,020 short openings with up to two boosts and 243 variations on the three-boost line, changing five inputs independently by up to five frames at 60 Hz. The counts measure how these two routes respond to timing. Other lines can still work.
 
 ### Clean Break
 

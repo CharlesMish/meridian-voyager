@@ -1,5 +1,5 @@
 import { makeDiner } from "./diner";
-import { isSupperTake, supperRadius, isOpenTake, isHighwayTake } from "./interstate";
+import { takeRadius, isOpenTake, isHighwayTake } from "./interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
 import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, homePreset } from "./home-course";
@@ -29,7 +29,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   function own<A extends {dispose():void}>(a: A) { assets.add(a); return a; }
   if (take.name === "Thread the Needle") scene.add(buildNeedleView(own).group);
   if (take.name === homePreset.name) scene.add(buildNeedleView(own, homeGates).group);
-  const exit = isHighwayTake(take.name) ? makeExit(own, isSupperTake(take.name) ? supperRadius : BOUNDS) : null;
+  const exit = isHighwayTake(take.name) ? makeExit(own, takeRadius(take.name, BOUNDS)) : null;
   if (exit) scene.add(exit.group);
   const coast = take.frames[0]?.coast ? makeCoastRing(own) : null;
   if (coast) scene.add(coast.ring);

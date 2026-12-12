@@ -6,8 +6,42 @@ export const openIds = ['open-road', 'open-road-15'];
 export const roadTarget = 130;
 export const coastRadius = 100;
 export const supperRadius = 185;
-export const supperName = extra => 'Supper Run · +' + extra + '%';
-export const isSupperTake = name => name === supperName(10) || name === supperName(15);
+// The diner keeps one punch card, but each night and mass has its own times.
+export const suppers = [
+  { radius: 185, meal: 'Tuna in gravy', color: 0xe74d41, ink: '#ffad77' },
+  { radius: 190, meal: 'Salmon pâté', color: 0xf27786, ink: '#ffa4b5' },
+  { radius: 195, meal: 'Trout in broth', color: 0x14a699, ink: '#85ead6' },
+  { radius: 200, meal: 'Ocean whitefish', color: 0x8171c9, ink: '#c3b4ff' },
+  { radius: 205, meal: 'Sardine supper', color: 0xf59426, ink: '#ffd986' },
+];
+export const lastNight = suppers.length - 1;
+// Start just after the last delivery so a player can serve nights in any order.
+export function nextSupperNight(stamps, current = -1) {
+  for (let offset = 1; offset <= suppers.length; offset++) {
+    const n = (current + offset) % suppers.length;
+    if (!(stamps & (1 << n))) return n;
+  }
+  return -1;
+}
+export const validNight = n => Number.isInteger(n) && n >= 0 && n <= lastNight;
+export const supperSlot = (extra, night) => 100 * (night + 1) + extra;
+// Keep the original take names and record keys for the first night.
+export const supperName = (extra, night = 0) =>
+  'Supper Run · ' + (night ? 'Night ' + (night + 1) + ' · ' : '') + '+' + extra + '%';
+const routes = new Map(suppers.flatMap((s, i) => [10, 15].map(m => [supperName(m, i), s.radius])));
+export const isSupperTake = name => routes.has(name);
+export const takeRadius = (name, local) => routes.get(name) ?? local;
+
+// Count a wingtip brushing a post. A fixed physical margin keeps this
+// equally forgiving across nights. Original courses keep their 15° limit.
+export const wingtip = 1.25;
+export const exitLimit = radius => exitHalfAngle + (radius >= supperRadius ? wingtip / radius : 0);
+export const throughExit = (angle, radius) => Math.abs(angle) <= exitLimit(radius) + 1e-12;
+export function missLabel(angle, radius) {
+  const d = (Math.abs(angle) - exitLimit(radius)) * 180 / Math.PI;
+  return (d < .05 ? '<0.1' : d.toFixed(1)) + '° ' + (angle < 0 ? 'left' : 'right');
+}
+
 // Fast line: boost, boost while starting a right turn, boost again, let go.
 export const fastCues = {
   10: [2.05, 8.88, 9.60, 10.10],
@@ -123,10 +157,11 @@ export class InterstateRun {
   reserve = 0;
   closest = [];
 
-  constructor(moving, speed, extra = 0, supper = false) {
+  constructor(moving, speed, extra = 0, supper = false, night = 0) {
     this.supper = !!extra && supper;
     this.extra = extra;
-    this.slot = this.supper ? 100 + extra : extra || Number(moving);
+    this.night = this.supper && validNight(night) ? night : 0;
+    this.slot = this.supper ? supperSlot(extra, this.night) : extra || Number(moving);
     this.moving = moving;
     this.peak = speed;
   }
@@ -173,7 +208,7 @@ export class InterstateRun {
     if (f.done === 'lost') {
       this.exitSpeed = boundarySpeed(x, z, speed, f, radius);
       this.angle = boundaryAngle(x, z, f, radius);
-      this.escaped = Math.abs(this.angle) <= exitHalfAngle;
+      this.escaped = throughExit(this.angle, radius);
     }
   }
 }
@@ -189,7 +224,12 @@ export function readRecords(slot) {
   }
 }
 
-const recordKey = slot => 'meridian.interstate.v1.' + (slot > 100 ? 'supper-' + (slot-100) : slot > 1 ? 'open-' + slot : slot ? 'drift' : 'fixed');
+function recordKey(slot) {
+  const base = 'meridian.interstate.v1.';
+  if (slot >= 200) return base + 'supper-night-' + Math.floor(slot / 100) + '-' + slot % 100;
+  if (slot >= 100) return base + 'supper-' + (slot - 100);
+  return base + (slot > 1 ? 'open-' + slot : slot ? 'drift' : 'fixed');
+}
 
 export function saveEscape(run, time, previous) {
   if (!run.escaped) return previous;

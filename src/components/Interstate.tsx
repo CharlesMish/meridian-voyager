@@ -1,5 +1,5 @@
 import type { HudSnapshot } from "../game/world";
-import { chordNames, exitHalfAngle, roadCues, fastCues, roadTarget } from "../game/interstate";
+import { chordNames, exitHalfAngle, exitLimit, missLabel, roadCues, fastCues, roadTarget } from "../game/interstate";
 
 type Road = NonNullable<HudSnapshot["road"]>;
 const speed = (value: number | null) => value == null ? "—" : value.toFixed(1);
@@ -9,9 +9,19 @@ export function EscapeResult({ road, time }: { road: Road; time: number }) {
   const records = road.records;
   if (!road.escaped) {
     const angle = road.angle;
-    const miss = angle == null ? "" : Math.ceil((Math.abs(angle) - exitHalfAngle) * 180 / Math.PI) + "° " +
-      (angle < 0 ? "left" : "right") + " of the gold arc.";
-    return <p>{miss} Peak speed {peak(road.peak)} · {time.toFixed(2)} s</p>;
+    if (angle == null) return <p>Peak speed {peak(road.peak)} · {time.toFixed(2)} s</p>;
+    const wide = (Math.abs(angle)-exitLimit(road.radius))*180/Math.PI;
+    return <>
+      {road.supper && wide<6 && <svg className="post-detail" aria-hidden="true" viewBox="-114 -6 228 33">
+        <g transform={angle<0 ? "scale(-1 1)" : undefined}>
+          <path d="M-110 14H110" stroke="#7e839a" strokeDasharray="4 4" />
+          <path d="M-110 14H0" stroke="#ffcd7a" strokeWidth="3" />
+          <path d="M0 3V25" stroke="#fff0b8" strokeWidth="2" />
+          <path d={'M'+(wide*17)+' 13l-5 -10h10Z'} fill="#ff9584"/>
+        </g>
+      </svg>}
+      <p>{missLabel(angle,road.radius)} of the gold arc.<br/>Peak speed {peak(road.peak)} · {time.toFixed(2)} s</p>
+    </>;
   }
   return <>
     {!!road.extra && <div className="departure-note">
@@ -23,6 +33,7 @@ export function EscapeResult({ road, time }: { road: Road; time: number }) {
       </div>}
       {road.peak >= roadTarget && <div className="peak-badge">130 &amp; out</div>}
     </div>}
+    {road.supper && <small>Night {road.night+1} · Radius {road.radius}{Math.abs(road.angle ?? 0)>exitHalfAngle && " · Wingtip catch"}</small>}
     <table className="escape-results">
       <thead><tr><th>{road.extra ? "+" + road.extra + "%" : road.moving ? "Drift" : "Fixed"}</th><th>This flight</th><th>Best</th></tr></thead>
       <tbody>
@@ -57,6 +68,8 @@ function Departure({road, time}: {road: Road; time: number}) {
     <strong>{road.cleanAhead ? (road.steering ? "Release now" : "Coast to gold") : "On course · coast"}</strong>
     <small>Exit ≈ {speed(road.forecastSpeed)}</small>
   </div>;
+  if (road.supper && road.forecastAngle != null && Math.abs(road.forecastAngle)-exitLimit(road.radius) < Math.PI/18)
+    return <strong className="off-course">Coast misses {missLabel(road.forecastAngle,road.radius)}</strong>;
   if (road.rejoin && road.steering) return <strong className="mint">Release for notes</strong>;
   if (road.phase === "coast") return <strong className="mint">Coasting outside</strong>;
   if (road.phase === "boosted" || road.phase === "steered") return <>
@@ -73,7 +86,7 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
   const left = cue ? cue.at - time : 0;
   const now = left <= 0.08;
   return <aside className="road-status">
-    <div className="road-label">{road.extra ? (road.supper ? "Supper Run · +" : "Open Road · +") + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
+    <div className="road-label">{road.extra ? (road.supper ? "Night "+(road.night+1)+" · "+road.radius+" · +" : "Open Road · +") + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
     {harmony && <div className="road-chords">
       {chordNames.map((name, i) => <b key={name} className={road.lobe === i ? "sounding" : ""}>{name}</b>)}
     </div>}

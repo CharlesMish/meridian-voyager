@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
 import { interstateId, driftId, openIds } from "../game/interstate";
+import { GuestCheck, NightStrip, SupperServed } from "./Supper";
 import { EscapeResult, FlightStatus } from "./Interstate";
 import { homeGates } from "../game/home-course";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
@@ -202,7 +203,8 @@ export function OrbitStage() {
           <p>{failed}</p>
         </div>
       ) : null}
-      <div className="hud">
+      {road?.ordering && <GuestCheck road={road} accept={()=>world()?.showOrder(false)} />}
+      <div className="hud" hidden={road?.ordering}>
         <header className="top">
           <div className="brand">
             <span className="mark" aria-hidden="true">
@@ -465,19 +467,22 @@ export function OrbitStage() {
               </button>
             </div>
           ) : null}
-          {road?.delivered && <section className="supper-served">
-            <div className="mile">Interstate 8 · Supper Run</div>
-            <h2>Supper for Clementine</h2>
-            <div>
-              <button className="btn" onClick={() => world()?.bringSupper()}>Flight results</button>
-              <button className="btn btn-primary" onClick={() => world()?.reset()}>Back to diner</button>
-            </div>
-          </section>}
+          {road?.delivered && <SupperServed road={road} results={()=>world()?.bringSupper()}
+            diner={()=>world()?.reset()} next={()=>world()?.nextSupper()} />}
           {road && editing && <section className="road-intro">
-            {open ? <>
-              <div className="mile">Interstate 8 · {supper ? "Far exit" : "Local exit"}</div>
-              <h2>{supper ? "Supper Run" : "The Open Road"}</h2>
-              <p>{supper ? "Reach the wormhole for Clementine’s supper." : "Escape through the gold arc at any speed."}</p>
+            {supper ? <>
+              <div className="mile">Night {road.night+1} of 5 · Radius {road.radius}</div>
+              <div className="supper-title">
+                <h2>Supper Run</h2>
+                <button className="check-again" onClick={()=>{setMixOpen(false);world()?.showOrder(true)}}>Order</button>
+              </div>
+              <NightStrip road={road} choose={n=>world()?.setSupper(true,n)} />
+              <p>Ride gravity through the gold arc to the north.</p>
+              <p><b className="mint">Clean Break</b> · Coast from mint to gold.</p>
+            </> : open ? <>
+              <div className="mile">Interstate 8 · Local exit</div>
+              <h2>The Open Road</h2>
+              <p>Escape through the gold arc at any speed.</p>
               <p><b className="mint">Clean Break</b> · Finish boosting and release the turn <br />before the dashed ring. Coast to gold.</p>
             </> : <>
               <h2>Interstate 8</h2>
