@@ -4,7 +4,7 @@ import { gates } from "./needle";
 import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
 type Forecast = {end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
-type Field = {interstate: unknown; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
+type Field = {interstate: {extra:number} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
 export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0) {
   const width = canvas.clientWidth;
@@ -35,6 +35,10 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
     ctx.beginPath();
     ghost.forEach(([x,z],i) => i ? ctx.lineTo(X(x),X(z)) : ctx.moveTo(X(x),X(z)));
     ctx.strokeStyle = "#b4c6ff80"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (field.interstate?.extra) {
+    circle(field.pad,3.7,"#ffd897");
+    circle(field.pad,1.45,"#ffd897",true);
   }
   path(trail, "#9e85d4ae", 1.35);
   ctx.setLineDash([3,2]); path(forecast.points, "#fff3dc", 1.4); ctx.setLineDash([]);

@@ -779,3 +779,77 @@ input[type="range"]::-moz-range-thumb {
   .interstate .bottom .hint { display: none; }
   .interstate .endcard { width: min(460px, 96vw); }
 }
+
+/* The Open Road */
+.station-tools { display: flex; gap: 10px; }
+.station-tools .radio span { color: #7ee2d1; margin-right: 4px; }
+.station-tools .radio[aria-pressed=true] { background: #96efdd; }
+.station-tools .radio[aria-pressed=true] span { color: inherit; }
+.mile {
+  display: flex; align-items: center; gap: .8em; margin-bottom: .36em;
+  color: #f9b37f; font-size: .73rem; letter-spacing: .22em; font-weight: 600; text-transform: uppercase;
+}
+.mile::before { content: ""; width: 28px; height: 1px; background: currentColor; }
+.open-road .road-intro p + p { color: #adb2ca; font-size: .84rem; margin-top: 2px; }
+.open-road .road-options { align-items: flex-start; gap: 7px; }
+.open-road .road-options [role=group] { align-items: center; }
+.open-road .road-options [role=group] span { color: #c0c3da; font-size: .85rem; padding: 0 14px; }
+.open-road .road-options label { margin-left: 12px; }
+.open-road .road-options .btn { min-width: 64px; padding-inline: 12px; }
+.open-road .btn-primary svg { display:inline; margin-left: 10px; vertical-align:middle; }
+.open-road .road-options label { text-shadow: 0 1px 4px #02030c; }
+.open-road .road-options input { color-scheme: dark; }
+.open-road .vignette { background: linear-gradient(0deg,#030512ef,transparent 22%),radial-gradient(ellipse at center,transparent 60%,#08091785); }
+.open-road .bottom { position:relative; }
+.open-road .road-intro h2 { color: #fff3e4; }
+.open-road .road-intro { text-shadow: 0 2px 8px #07081b; }
+@media (max-width: 360px) {
+  .open-road .bottom:not(.in-flight) .dock .btn { min-width: 104px; max-width: 106px; }
+  .open-road .bottom:not(.in-flight) .dock .btn svg {display:none;}
+}
+.open-road .target-hit, .reserve small { color: #9eead9; }
+.reserve { margin-top: 6px; }
+.reserve div { position:relative; height: 4px; margin: 3px 0; background: #ffffff26; }
+.reserve .pending { opacity:.45; }
+.reserve i { position:absolute; inset:0; display:block; background: #8ee6d4; height: 100%; transform-origin: left; }
+@media (max-width: 900px) {
+  .station-tools { gap: 5px; }
+  .open-road .road-intro p { font-size: .84rem; }
+  .open-road .road-intro p + p { font-size: .75rem; }
+  .open-road .road-options [role=group] span { padding: 0 8px; }
+  .open-road .road-options .btn { min-width: 52px; padding-inline: 9px; }
+  .open-road .road-options label { margin-left: 4px; }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  .open-road .top { flex-wrap: wrap; }
+  .station-tools { order: 4; width: 100%; justify-content: center; margin-top: 4px; }
+  .open-road .bottom:not(.in-flight) { justify-content: center; }
+  .mile { justify-content: center; }
+  .mile::after { content: ""; width: 28px; height: 1px; background: currentColor; }
+  .open-road .road-intro { text-align: center; width: 100%; }
+  .open-road .road-options { gap: 5px; }
+  .open-road .bottom:not(.in-flight) .dock .btn { max-width: 135px; white-space: normal; }
+}
+@media (max-height: 520px) {
+  .open-road .road-intro p + p, .open-road .eyebrow, .open-road .mark { display:none; }
+  .open-road .road-options { gap: 2px; }
+  .open-road .road-options .btn { height: 30px; }
+  .open-road .bottom:not(.in-flight) { gap: 6px; }
+  .open-road .road-intro p { font-size: .74rem; }
+  .open-road .road-status { padding: 6px; }
+}
+
+@media (max-width: 800px) {
+  .open-road .bottom:not(.in-flight) .dock { flex-direction:column; margin-left:0; }
+}
+@media (max-width: 665px) and (max-height: 520px) {
+  .open-road .top .brand h1 { font-size: .84rem; }
+  .open-road .station-tools, .open-road .top { gap: 3px; }
+  .open-road .top .btn, .open-road .world-switch select { font-size: .74rem; padding-inline: 7px; }
+  .open-road .world-switch select { width: 78px; }
+  .open-road .road-intro { max-width: 34vw; text-align:left; }
+  .open-road .road-intro .mile { font-size: .62rem; }
+  .open-road .road-intro h2 { font-size: 1.2rem; }
+  .open-road .road-options label { font-size:.75rem; }
+  .open-road .bottom:not(.in-flight) .dock .btn { min-width:100px; max-width:120px; white-space:normal; }
+}

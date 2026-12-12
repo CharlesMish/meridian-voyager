@@ -1,4 +1,5 @@
-import { interstateId, readRecords, saveEscape, type InterstateRun } from "./interstate";
+import { makeDiner } from "./diner";
+import { openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
 import { makeExit } from "./interstate-view";
 import { homeGates, type HomeRun } from "./home-course";
 import { loadBest, saveBest, type NeedleRun } from "./needle";
@@ -79,6 +80,7 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   road: null | {
+    extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; radio: boolean;
     moving: boolean; lobe: number; crossing: number | null; peak: number;
     escaped: boolean; angle: number | null; aligned: boolean;
     records: ReturnType<typeof readRecords>;
@@ -127,6 +129,9 @@ type Planet = { type: string; mass: number; radius: number; path: PlanetPath };
 
 type SystemLike = {
   interstate: InterstateRun | null;
+  radio: boolean;
+  speedGoal: boolean;
+  usingReserve: boolean;
   isHome: boolean;
   home: HomeRun | null;
   isNeedle: boolean;
@@ -382,10 +387,20 @@ export class OrbitWorld {
   private elapsed = 0;
   private notes = 0;
   private selected: number | null = null;
-  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === interstateId);
+  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === openIds[0]);
   private exit!: ReturnType<typeof makeExit>;
   private aligned = false;
-  private roadRecords = [readRecords(false), readRecords(true)];
+  private roadRecords: Record<number, ReturnType<typeof readRecords>> = {
+    0: readRecords(false), 1: readRecords(true), 10: readRecords(10), 15: readRecords(15),
+  };
+  private diner!: ReturnType<typeof makeDiner>;
+  private showDiner = true;
+  private apronLight!: PointLight;
+  private ground!: Mesh;
+  private snapView = true;
+  private get docked() {
+    return this.showDiner && !!this.system.interstate?.extra && this.system.mode === "edit";
+  }
   private homeView!: ReturnType<typeof buildNeedleView>;
   private needleView!: ReturnType<typeof buildNeedleView>;
   private needleBest: {speed:number;line:number[][]} | null = loadBest();
@@ -512,6 +527,10 @@ export class OrbitWorld {
     this.buildGround();
     this.exit = makeExit(item => this.track(item), BOUNDS);
     this.scene.add(this.exit.group);
+    this.diner = makeDiner(item => this.track(item));
+    this.scene.add(this.diner.group);
+    this.apronLight = new PointLight(0xffddc0, 0, 9);
+    this.scene.add(this.apronLight);
     this.needleView = buildNeedleView(item => this.track(item));
     this.homeView = buildNeedleView(item => this.track(item), homeGates);
     this.scene.add(this.needleView.group, this.homeView.group);
@@ -561,7 +580,24 @@ export class OrbitWorld {
     this.pushHud();
   }
 
+  toggleDiner() {
+    this.showDiner = !this.showDiner;
+    this.snapView = this.hudForce = true;
+    this.hudCache.t = -1;
+  }
+
+  setSpeedGoal(enabled: boolean) {
+    this.system.speedGoal = enabled;
+  }
+
+  toggleRadio() {
+    this.system.radio = !this.system.radio;
+    if (this.system.radio) void this.sound.start().catch(() => {});
+    this.hudForce = true;
+  }
+
   launch() {
+    if (this.system.interstate?.extra) this.snapView = true;
     if (this.system.mode === "flight" && (this.system.isNeedle || this.system.isHome || this.system.interstate)) {
       this.system.reset();
       this.sound.update(this.system, []);
@@ -645,6 +681,7 @@ export class OrbitWorld {
   }
 
   reset() {
+    if (this.system.interstate?.extra) this.snapView = true;
     this.clearCapture();
     this.system.reset();
     this.system.setThrust(0);
@@ -660,7 +697,10 @@ export class OrbitWorld {
     const preset = PRESETS[index];
     if (!preset) return;
     this.clearCapture();
+    const fromOpen = !!this.system.interstate?.extra;
     this.system.load(preset);
+    if (fromOpen || this.system.interstate?.extra) this.snapView = true;
+    if (!fromOpen) this.showDiner = true;
     this.aligned = false;
     if (this.system.isNeedle) this.needleView.setGhost(this.needleBest?.line ?? []);
     this.sound.setMusic(this.system.music);
@@ -886,6 +926,7 @@ export class OrbitWorld {
     );
     const mesh = new Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
+    this.ground = mesh;
     mesh.position.y = -0.12;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
@@ -1414,13 +1455,25 @@ export class OrbitWorld {
       }
       this.syncScheduled(dt);
       this.sampleCapture();
-      const showPreview = this.system.mode === "edit" || this.system.mode === "flight";
+      const showPreview = !this.docked && (this.system.mode === "edit" || this.system.mode === "flight");
       const plottingRoad = this.system.interstate && this.system.mode === "edit";
       const preview = showPreview ? this.system.predict(plottingRoad ? 8.3 : 6) : null;
       this.aligned = preview?.end === "escaped";
-      this.exit.group.visible = !!this.system.interstate;
+      this.exit.group.visible = !!this.system.interstate && !this.docked;
+      this.diner.group.visible = !!this.system.interstate?.extra;
+      if (this.diner.group.visible) {
+        this.apronLight.position.set(this.system.pad.x + 2, 3.7, this.system.pad.z + 3.5);
+        this.diner.group.position.set(this.system.pad.x, 0, this.system.pad.z);
+        this.diner.update(this.system.mode === "edit" ? this.elapsed : this.system.t, this.system.mode === "edit");
+      }
       if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
+      this.ground.visible = !this.docked;
+      this.apronLight.intensity = this.docked ? 15 : 0;
       this.updatePlanets(dt);
+      for (const body of this.planets) {
+        body.root.visible = body.ringAnchor.visible = body.shadow.visible = !this.docked;
+        if (this.docked) body.path.visible = false;
+      }
       this.updatePad();
       this.updateRocket(dt);
       this.updateTrail();
@@ -1438,7 +1491,7 @@ export class OrbitWorld {
         if (this.system.mode === "crashed" || this.system.mode === "lost" || this.system.mode === "arrived") {
           const run = this.system.interstate;
           if (run?.escaped) {
-            const index = Number(run.moving);
+            const index = run.slot;
             this.roadRecords[index] = saveEscape(run, this.system.t, this.roadRecords[index]);
           } else if (!run && this.lastMode === "flight") this.recordFlight();
           this.endAt = this.elapsed;
@@ -1609,6 +1662,7 @@ export class OrbitWorld {
     const angle = MathUtils.degToRad(pad.angle);
     const len = lenForSpeed(pad.speed);
     const edit = this.system.mode === "edit";
+    this.padGroup.visible = !this.system.interstate?.extra;
     this.padGroup.position.set(pad.x, 0, pad.z);
     this.padYaw.rotation.y = Math.PI / 2 - angle;
     this.padShaft.scale.z = Math.max(0.2, len - 0.8);
@@ -1799,7 +1853,15 @@ export class OrbitWorld {
       this.camRoll = this.viewShift = 0;
       return;
     }
-    if (mode === "overview") {
+    if (this.docked) {
+      const {x,z} = this.system.pad;
+      const a = .49 + .045 * Math.sin(this.elapsed * .21);
+      const d = Math.max(this.canvas.clientHeight <= 520 ? 25 : 22.9, 29 / this.camera.aspect);
+      this.camera.fov = 39;
+      this.desiredLook.set(x - 5.6, .28, z);
+      this.desiredPos.set(x - 5.6 + d * Math.sin(a), .28 + d * (.29 + .017 * Math.cos(this.elapsed * .33)), z + d * Math.cos(a));
+      this.hudBounds(portrait);
+    } else if (mode === "overview") {
       this.camera.fov = portrait ? 52 : 42;
       if (!this.drag) this.fitOverview(portrait);   // hold the frame still while something is being dragged
       this.desiredLook.copy(this.fitCenter);
@@ -1837,12 +1899,13 @@ export class OrbitWorld {
     }
     // In overview the picture is centred in the space between the top and bottom HUD; other cameras use the whole screen.
     const shiftTarget = mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
-    this.viewShift = damp(this.viewShift, shiftTarget, 3.2, dt);
+    this.viewShift = this.snapView ? shiftTarget : damp(this.viewShift, shiftTarget, 3.2, dt);
     const cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
     if (Math.abs(this.viewShift) > 1e-3) this.camera.setViewOffset(cw, ch, 0, (this.viewShift * ch) / 2, cw, ch);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
-    const k = leavingOnboard ? 1 : 1 - Math.exp(-dt * 3.15);
+    const k = leavingOnboard || this.snapView ? 1 : 1 - Math.exp(-dt * 3.15);
+    this.snapView = false;
     this.camPos.lerp(this.desiredPos, k);
     this.lookPos.lerp(this.desiredLook, k);
     // Keep the camera outside every planet and its atmosphere.
@@ -1975,7 +2038,9 @@ export class OrbitWorld {
       road: run ? {
         moving: run.moving, lobe: run.lobe, peak: run.peak, crossing: run.crossing,
         escaped: run.escaped, angle: run.angle, aligned: this.aligned,
-        records: this.roadRecords[Number(run.moving)],
+        extra: run.extra, reserve: run.reserve, pending: run.pending, usingReserve: this.system.usingReserve,
+        exitSpeed: run.exitSpeed, docked: this.docked, radio: !!this.system.radio,
+        records: this.roadRecords[run.slot],
       } : null,
       home: this.system.isHome ? { next: this.system.home?.next ?? 0, missSide: this.system.home?.recentMiss(this.system.t)?.side ?? 0 } : null,
       needle: this.system.isNeedle ? {next:this.system.needle?.next ?? 0, score:this.system.needle?.score ?? 0,

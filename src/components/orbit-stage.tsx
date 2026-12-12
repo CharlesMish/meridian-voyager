@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
-import { interstateId, driftId } from "../game/interstate";
+import { interstateId, driftId, openIds, roadTarget } from "../game/interstate";
 import { EscapeResult, FlightStatus } from "./Interstate";
 import { homeGates } from "../game/home-course";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle", "Home", "I-8", "Drift"];
+const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle", "Home", "I-8", "Drift", "Road +10", "Road +15"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -84,6 +84,7 @@ function formatPeriod(period: number) {
 
 export function OrbitStage() {
   const scannerRef = useRef<HTMLCanvasElement>(null);
+  const [target, setTarget] = useState(false);
   const [cues, setCues] = useState(false);
   const [mixOpen, setMixOpen] = useState(false);
   const [scanner, setScanner] = useState(true);
@@ -178,6 +179,7 @@ export function OrbitStage() {
   const followingGate = hud.home && homeGates[hud.home.next + 1];
   const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
   const road = hud.road;
+  const open = !!road?.extra;
   const presets = PRESETS as { id: string; name: string; blurb: string }[];
   function selectPreset(index: number) {
     setMixOpen(false);
@@ -189,7 +191,7 @@ export function OrbitStage() {
   }
 
   return (
-    <main className={road ? "stage interstate" : "stage"}>
+    <main className={open ? "stage interstate open-road" : road ? "stage interstate" : "stage"}>
       {replayOpen && kept && <FlightReplay take={kept} onClose={() => openReplay(false)} />}
       <canvas ref={canvasRef} tabIndex={-1} aria-label="Orbital field" />
       <div className="vignette" />
@@ -210,6 +212,15 @@ export function OrbitStage() {
             </div>
           </div>
           {road ? <>
+            {open && editing && <div className="station-tools">
+              <button className="btn" onClick={() => world()?.toggleDiner()}>
+                {road.docked ? "Flight chart" : "Diner"}
+              </button>
+              <button className="btn radio" disabled={hud.scale !== "highway"} title="Plucked strings near the diner in Gmaj7 / D6"
+                aria-pressed={road.radio && hud.scale === "highway"} onClick={() => world()?.toggleRadio()}>
+                <span aria-hidden="true">♫</span> Diner radio
+              </button>
+            </div>}
             {flying ? <div className="road-nav">
               <button className="btn" onClick={() => world()?.reset()}>Plot</button>
               <button className="btn" onClick={launch}>Retry</button>
@@ -292,7 +303,7 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
-          {road && flying && <FlightStatus road={road} time={hud.time} cues={cues} harmony={hud.scale === "highway"} />}
+          {road && flying && <FlightStatus road={road} time={hud.time} target={target} cues={cues} harmony={hud.scale === "highway"} />}
           {hud.home && activeGate && !ended && <section className="course-panel" aria-label="Route progress">
             <strong>{editing ? "The Long Way Home" : (hud.home.next + 1) + " / 4 · " + activeGate.name}</strong>
             <span>{editing ? "Fly the four arches in order. The last brings the tune home." :
@@ -394,7 +405,7 @@ export function OrbitStage() {
 
           {ended ? (
             <div className="endcard" role="status">
-              <h2>{road?.escaped ? "Orbit broken" : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              <h2>{road?.escaped ? (open && target && road.peak >= roadTarget ? "130 & out" : "Orbit broken") : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
               {road ? <EscapeResult road={road} time={hud.time} /> : hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
                 hud.home.next + " of 4 gates cleared. Next was " + homeGates[hud.home.next].name + "."}</p> : hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
                 `${hud.needle.next} of 2 gates cleared. Relaunch for another pass.`}</p> : <p>
@@ -412,7 +423,7 @@ export function OrbitStage() {
                     {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
                   </button>}
                 <button type="button" className="btn btn-primary" onClick={launch}>Relaunch</button>
-                <button type="button" className="btn" onClick={() => world()?.reset()}>{road || hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
+                <button type="button" className="btn" onClick={() => world()?.reset()}>{open ? "Back to start" : road || hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
               </div>
             </div>
           ) : null}
@@ -448,15 +459,30 @@ export function OrbitStage() {
             </div>
           ) : null}
           {road && editing && <section className="road-intro">
-            <h2>Interstate 8</h2>
-            <p>{road.moving ? "The right pair drifts. Find a new line to the gold arc." : "Ride the figure eight. Escape through the gold arc."}</p>
+            {open ? <>
+              <div className="mile">Interstate 8</div>
+              <h2>The Open Road</h2>
+              <p>Slingshot through the gold arc to the north.</p>
+              <p>Skim a planet and clear its inner ring to bank boost.</p>
+            </> : <>
+              <h2>Interstate 8</h2>
+              <p>{road.moving ? "The right pair drifts. Find a new line to the gold arc." : "Ride the figure eight. Escape through the gold arc."}</p>
+            </>}
             {road.records.time != null && <small>Best escape {road.records.time.toFixed(2)} s · Peak {road.records.peak?.toFixed(1)}</small>}
           </section>}
           {road && editing && <div className="road-options">
-            <div role="group" aria-label="Planet motion">
+            {open ? <>
+              <div role="group" aria-label="Planet mass">
+                <span>Mass</span>
+                {openIds.map((id,i) => <button key={id} className="btn" aria-pressed={road.extra === (i ? 15 : 10)}
+                  onClick={() => selectPreset(presets.findIndex(p => p.id === id))}>{i ? "+15%" : "+10%"}</button>)}
+              </div>
+              <label title="Hit 130 anywhere, then escape at any speed"><input type="checkbox" checked={target}
+                onChange={e => { setTarget(e.target.checked); world()?.setSpeedGoal(e.target.checked); }} /> Peak 130 &amp; escape</label>
+            </> : <div role="group" aria-label="Planet motion">
               <button className="btn" aria-pressed={!road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === interstateId))}>Fixed</button>
               <button className="btn" aria-pressed={road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === driftId))}>Drift</button>
-            </div>
+            </div>}
             <label><input type="checkbox" checked={cues} onChange={e => setCues(e.target.checked)} /> Show timing cues</label>
           </div>}
           {(!road || flying) && <div className="readout" aria-live="off">
@@ -480,7 +506,9 @@ export function OrbitStage() {
           </div>}
           <div className="dock">
             {editing ? (
-              <button type="button" className="btn btn-primary" onClick={launch}>Launch</button>
+              <button type="button" className="btn btn-primary" onClick={launch}>Launch{open && <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
+                <path d="M3 10H16 M10 4l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>}</button>
             ) : null}
             {!editing && (!road || flying) ? (
               <button type="button" className="btn" onClick={() => world()?.cycleCamera()} aria-label={`Camera ${CAMERA_LABEL[hud.camera]}`}>
@@ -491,7 +519,7 @@ export function OrbitStage() {
               <button type="button" className="btn" disabled={hud.boostState !== "ready"}
                 aria-keyshortcuts="Space" title="Space: short forward burn. Cross in and out of one inner ring to refill."
                 onClick={() => world()?.boost()}>
-                {{ ready: "Boost · Space", burning: "Burning", inside: "Exit ring to refill", spent: "Skim inner ring" }[hud.boostState]}
+                {{ ready: road?.usingReserve ? "Reserve · Space" : "Boost · Space", burning: "Burning", inside: "Exit ring to refill", spent: "Skim inner ring" }[hud.boostState]}
               </button>
             )}
             {flying && <button type="button" className="btn" disabled={saving} onClick={keep}>

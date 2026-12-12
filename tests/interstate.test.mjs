@@ -112,6 +112,6 @@ test('the lobe switches only the bass and leaves the shared D, F sharp and B in 
   }
   for (const p of PRESETS) {
     const s = new OrbitSystem(p).launch();
-    assert.equal(!!s.interstate, p.id === interstateId || p.id === driftId);
+    assert.equal(!!s.interstate, p.id === interstateId || p.id === driftId || ['open-road', 'open-road-15'].includes(p.id));
   }
 });

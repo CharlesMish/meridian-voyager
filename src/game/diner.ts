@@ -1,0 +1,246 @@
+import {
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
+  Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Sprite, SpriteMaterial,
+  SRGBColorSpace, TorusGeometry, Vector3,
+} from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+type Own = <T extends {dispose(): void}>(resource: T) => T;
+const tau = Math.PI * 2;
+
+// The station lives entirely in the renderer. The mass, rings, audio and
+// predictions in the flight kit still belong to the same four bodies.
+export function makeDiner(own: Own) {
+  const group = new Group();
+  let seed = 807;
+  function rand() { seed = (Math.imul(seed,1664525)+1013904223) >>> 0; return seed / 4294967296; }
+
+  // Bake the tiny architectural parts and the rock into one coloured mesh.
+  // Lighting is local to the station and doesn't change any planet materials.
+  const xyz: number[] = [], rgb: number[] = [];
+  const light = new Vector3(.42,.82,.39).normalize();
+  const vertex = new Vector3(), normal = new Vector3();
+  function add(g: BufferGeometry, color: number, x: number,y: number,z: number, lit = true) {
+    const c = new Color(color), pos = g.getAttribute('position'), n = g.getAttribute('normal');
+    for (let k = 0; k < (g.index?.count ?? pos.count); k++) {
+      const j = g.index ? g.index.getX(k) : k;
+      vertex.fromBufferAttribute(pos,j);
+      const l = lit ? .35 + .8 * Math.max(0,normal.fromBufferAttribute(n,j).dot(light)) : 1;
+      xyz.push(x+vertex.x,y+vertex.y,z+vertex.z);
+      rgb.push(c.r*l,c.g*l,c.b*l);
+    }
+    g.dispose();
+  }
+  function box(x:number,y:number,z:number,w:number,h:number,d:number,c:number,r=0,lit=true) {
+    add(r ? new RoundedBoxGeometry(w,h,d,2,r) : new BoxGeometry(w,h,d),c,x,y,z,lit);
+  }
+  function bulb(x:number,y:number,z:number,w:number,h:number,d:number,c:number,lit=false) {
+    add(new SphereGeometry(1,12,8).scale(w,h,d),c,x,y,z,lit);
+  }
+  function disc(x:number,y:number,z:number,r:number,h:number,c:number) {
+    add(new CylinderGeometry(r,r,h,40),c,x,y,z);
+  }
+  function tube(x:number,y:number,z:number,r:number,s:number,c:number,a=tau,start=0) {
+    add(new TorusGeometry(r,s,6,Math.max(6,Math.ceil(a*10)),a).rotateZ(start).rotateX(-Math.PI/2),c,x,y,z,false);
+  }
+  function rod(x:number,y:number,z:number,X:number,Y:number,Z:number,r:number,c:number) {
+    const v = new Vector3(X-x,Y-y,Z-z);
+    const g = new CylinderGeometry(r,r,v.length(),8);
+    g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),v.normalize()));
+    add(g,c,(x+X)/2,(y+Y)/2,(z+Z)/2);
+  }
+  function canvas(w:number,h:number,paint:(p:CanvasRenderingContext2D)=>void) {
+    const el = document.createElement('canvas'); el.width=w; el.height=h;
+    paint(el.getContext('2d')!);
+    const tex = own(new CanvasTexture(el)); tex.colorSpace=SRGBColorSpace; tex.anisotropy=4;
+    return tex;
+  }
+  const bloom = canvas(128,128,p=>{
+    const g=p.createRadialGradient(64,64,0,64,64,64);
+    for (const [n,a] of [[0,1],[.15,.55],[.4,.16],[.75,.025],[1,0]]) g.addColorStop(n,'rgba(255,255,255,'+a+')');
+    p.fillStyle=g; p.fillRect(0,0,128,128);
+  });
+  function glow(x:number,y:number,z:number,w:number,h:number,color:number,opacity:number) {
+    const light = new Sprite(own(new SpriteMaterial({map:bloom,transparent:true,blending:AdditiveBlending,
+      depthWrite:false,color,opacity,toneMapped:false})));
+    light.scale.set(w,h,1); light.position.set(x,y,z); group.add(light);
+    return light;
+  }
+  const dark=0x22243c, chrome=0xadb0c2, red=0xfe4d54, mint=0x70fff1, cream=0xffe5b3;
+  // Fractured basalt. The sunward and neon-lit faces have different palettes.
+  const cx=-5, cz=-.2, count=26;
+  const section = [[0,-.37],[.77,-.37],[.98,-.60],[1,-1.54],[.85,-2.39],[.68,-3.74],[.44,-4.6],[.22,-5.54],[0,-6]];
+  const hull = section.map(([r,y],j) => Array.from({length:count},(_,i)=>{
+    const a=(i+rand()*.42+j*.32)*tau/count, d=r*(.91+rand()*.18);
+    return new Vector3(cx+Math.cos(a)*d*10.25+(j>4?(j-4)*.36:0), y-(j>1?rand()*.88:0), cz+Math.sin(a)*d*5.25);
+  }));
+  function face(a:Vector3,b:Vector3,c:Vector3,j:number) {
+    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const shade = .07 + rand()*.28 + Math.max(0,n.dot(light))*.75;
+    const base=new Color(j<2?0x787087:0x524d73).multiplyScalar(shade);
+    if (j<=3) base.lerp(new Color(a.x<-3?0xbf5851:0x34777a),rand()*.42/(j+.5));
+    for(const p of [a,b,c]) {xyz.push(p.x,p.y,p.z);rgb.push(base.r,base.g,base.b);}
+  }
+  for(let j=0;j<hull.length-1;j++) for(let i=0;i<count;i++){
+    const k=(i+1)%count;
+    face(hull[j][i],hull[j][k],hull[j+1][i],j);
+    face(hull[j+1][i],hull[j][k],hull[j+1][k],j);
+  }
+  for(let i=0;i<210;i++){
+    const a=rand()*tau, s=.08+rand()**3*.77, r=.8+rand()*.19;
+    const x=cx+10*r*Math.cos(a), z=cz+5.1*r*Math.sin(a);
+    if(Math.abs(x)<2.8 && z>0) continue;
+    add(new IcosahedronGeometry(s,0).scale(1.1,.46+rand()*.62,.82).rotateY(a),[0x6a607b,0x413959,0x645773,0x827083][i%4],x,-.53-rand()*.35,z);
+  }
+  // Rounded chrome shell, pink racing stripes and glowing shoebox windows.
+  const X=-7.9;
+  box(X,-.20,-.3,10.15,.43,5.65,dark,.20);
+  box(X,.055,-.3,9.96,.10,5.55,0x8c8594,.04);
+  box(X,.52,-.54,9.34,.85,4.24,0x547581,.26);
+  for (const y of [.25,.4,.55,.7,.85]) box(X,y,-.54,9.38,.055,4.29,y===.7?mint:chrome,.02,false);
+  box(X,.95,-.54,9.56,.14,4.46,0xff8164,.055,false);
+  box(X,1.77,-.72,9.1,1.55,3.85,0xf0814b,.13,false);
+  box(X,1.63,-.6,8.96,1.20,3.81,0xffbb68,0,false);
+  box(X,1.16,-.38,8.92,.35,3.51,0x93434d);
+  for (let i=0;i<=8;i++) {
+    const x=-12.48+1.144*i;
+    box(x,1.76,1.54,.09,1.57,.12,dark);
+    box(x+.016,1.76,1.615,.037,1.57,.035,cream);
+    if (i%2===0 || i===7) continue;
+    rod(x,2.44,1.36,x,2.1,1.36,.017,dark);
+    bulb(x,2.09,1.38,.18,.097,.18,0xfffaab);
+    glow(x,2.09,1.75,1.27,.93,0xffb036,.6);
+  }
+  for(let i=0;i<3;i++) {
+    const x=-11.38+i*2.285;
+    for(const dx of [-.78,.78]) box(x+dx,1.21,1.42,.33,.52,.22,0xa63144,.1);
+    box(x,1.16,1.44,.98,.061,.2,cream);
+    box(x,1.08,1.44,.075,.18,.1,dark);
+    box(x-.11,1.28,1.45,.085,.185,.085,0x9f3536);
+    box(x+.04,1.26,1.45,.086,.14,.085,0xf9ecd6);
+  }
+  for(let i=0;i<4;i++) box(-3.33,1.75,1.54-i*1.34,.10,1.63,.095,dark);
+  box(X,2.26,1.55,9.3,.065,.095,0x704152);
+  const door=-5.02;
+  box(door,1.27,1.7,1.2,2.4,.18,0x28344c);
+  box(door,1.27,1.82,1,2.26,.08,0x56a8a9);
+  box(door,1.59,1.88,.77,1.38,.04,0xffdf8c,.018,false);
+  box(door+.37,1,1.96,.045,.42,.08,dark);
+  for(let i=0;i<3;i++) box(door,-.12*i,2.57+.32*i,2.15,.15,.37,chrome);
+  box(X,2.57,-.53,10.1,.35,5.04,0x36324c,.16);
+  box(X,2.58,-.53,10.14,.08,5.08,mint,.036,false);
+  box(X,2.86,-.53,10.33,.29,5.28,0xc43847,.14);
+  box(X,2.91,-.53,10.36,.083,5.32,0xff836b,.04,false);
+  box(X,3.13,-.53,9.90,.35,4.99,0x6596a0,.17);
+  box(X,3.30,-.53,9.83,.11,4.93,0xfee3aa,.05);
+  for(let i=0;i<=28;i++) bulb(-12.72+.345*i,2.78,2.112,.044,.043,.046,cream);
+  glow(X,2.55,2.15,12,.58,0x38ffef,.65);
+  glow(X,1.33,2.17,12,3.8,0xff7733,.36);
+  glow(X,2.88,2.24,13,.86,0xff403b,.65);
+  // Roof pylon with a hand-lettered two-colour neon fascia.
+  for(const x of [-10.7,-6.7]) rod(x,3.25,0,x,5.35,0,.067,dark);
+  box(-8.7,4.62,0,7.37,2.03,.38,0x481f38,.18);
+  const neon=canvas(1536,448,p=>{
+    p.lineCap='round';p.lineJoin='round';
+    function tube(path:Path2D,c:string,w:number) {
+      for(const [blur,width,color] of [[49,w*2,c],[21,w,c],[5,w*.53,'#fffbdb']] as const){
+        p.shadowColor=c;p.shadowBlur=blur;p.lineWidth=width;p.strokeStyle=color;p.stroke(path);
+      }
+      p.shadowBlur=0;
+    }
+    const back=new Path2D(); back.roundRect(9,21,1518,406,79);
+    p.fillStyle='#1d2034';p.fill(back);
+    const rim=new Path2D();rim.roundRect(34,40,1468,366,57);tube(rim,'#00d8cd',10);
+    const letters=new Path2D('M429 316 V133 H468 C578 133 578 316 468 316 Z M636 133 V316 M743 316 V133 L865 316 V133 M1084 133 H975 V316 H1084 M979 221 H1069 M1190 316 V133 H1261 C1349 133 1349 229 1261 229 H1190 M1251 229 L1329 316');
+    tube(letters,'#ff344b',17);
+    tube(new Path2D('M113 215 H283 Q273 302 231 302 H164 Q119 302 113 215 M280 230 C348 205 345 279 272 277 M99 325 H300 M170 177 C205 155 141 134 176 103 M226 177 C261 155 197 134 232 103'),'#ff9c32',10);
+  });
+  const signMat=own(new MeshBasicMaterial({map:neon,transparent:true,toneMapped:false}));
+  const sign=new Mesh(own(new PlaneGeometry(7.44,2.18)),signMat);
+  sign.position.set(-8.7,4.62,.202); group.add(sign);
+  const pink=glow(-8.25,4.52,.42,10,3.9,0xff274f,.32);
+  // A radio mast and a highway shield beside the landing apron.
+  rod(-4.32,3,-1,-4.32,5.67,-1,.036,chrome);
+  for(let i=0;i<3;i++) rod(-4.9+i*.11,4.2+i*.4,-1,-3.74-i*.11,4.2+i*.4,-1,.026,chrome);
+  bulb(-4.32,5.69,-1,.065,.065,.065,red);
+  const beacon=glow(-4.32,5.69,-.95,.83,.83,red,.75);
+  const shield=canvas(384,432,p=>{
+    const badge=new Path2D('M24 45 Q105 74 192 27 Q276 74 360 45 Q406 320 192 410 Q-22 320 24 45');
+    p.save();p.clip(badge);p.fillStyle='#193256';p.fillRect(0,0,384,432);
+    p.fillStyle='#f14248';p.fillRect(0,0,384,142);p.restore();
+    p.strokeStyle='#fff3cf';p.lineWidth=13;p.stroke(badge);
+    p.textAlign='center';p.fillStyle='#fff4d3';p.font='bold 40px sans-serif';p.fillText('INTERSTATE',192,119);
+    p.font='bold 242px sans-serif';p.fillText('8',192,340);
+  });
+  rod(-1.1,-.45,-3.27,-1.1,3.38,-3.27,.069,chrome);
+  rod(-1.13,.52,-3.27,-2.26,-.44,-3.27,.04,chrome);
+  const badge=new Mesh(own(new PlaneGeometry(1.7,1.91)),own(new MeshBasicMaterial({map:shield,alphaTest:.4,toneMapped:false,side:DoubleSide})));
+  badge.position.set(-1.1,3.4,-3.17);badge.rotation.y=.18;group.add(badge);
+  // Clementine, watching the launch from the end of the counter.
+  const ginger=0xf28633;
+  bulb(-4.04,1.25,1.88,.225,.32,.21,ginger,true);
+  bulb(-3.99,1.25,2,.158,.22,.12,cream);
+  bulb(-4,1.57,1.94,.26,.216,.23,ginger);
+  bulb(-3.94,1.5,2.109,.153,.098,.074,cream);
+  for(const s of [-1,1]) {
+    add(new ConeGeometry(.116,.24,4).rotateZ(-s*.21),ginger,-4+s*.157,1.76,1.93,false);
+    bulb(-3.94+s*.11,1.6,2.142,.028,.042,.031,0x311e30);
+    bulb(-4+s*.123,1.02,2,.084,.062,.09,cream);
+  }
+  rod(-4.14,1.11,1.95,-4.42,1.24,1.93,.054,ginger);
+  rod(-4.42,1.24,1.93,-4.43,1.46,1.92,.055,cream);
+  box(-4.03,.95,1.82,1.08,.07,.72,chrome);
+  // The launch surface sits on a steel deck above the rock.
+  disc(0,-.13,0,3.02,.56,dark); disc(0,.17,0,2.94,.072,0x50617c);
+  disc(0,.217,0,2.58,.042,0x252744); disc(0,.25,0,1.46,.04,0x131a32);
+  tube(0,.22,0,2.72,.036,mint);tube(0,.25,0,2.38,.012,chrome);
+  for(let j=0;j<12;j++) {
+    tube(0,.272,0,1.91,.043,cream,.30,j*tau/12);
+    const x=2.9*Math.cos(j*tau/12),z=2.9*Math.sin(j*tau/12);
+    bulb(x,.27,z,.075,.055,.075,mint);
+    glow(x,.29,z,.81,.72,mint,.6);
+  }
+  box(0,.12,3.39,2.37,.16,1.58,0x3c415b);
+  for(const x of [-.9,.9]) for(let i=0;i<3;i++) box(x,.22,2.96+i*.48,.11,.053,.28,0xffb44b,0,false);
+  for(const s of [-1,1]) {
+    box(.44*s,.41,0,.15,.38,1.18,chrome);
+    box(.44*s,.57,0,.23,.11,1.31,0xd36248);
+  }
+  for(let i=0;i<8;i++) {
+    const x=-12.32+.9*i;
+    rod(x,.1,2.3,x,.62,2.3,.023,chrome);
+    bulb(x,.64,2.3,.056,.05,.056,cream);
+  }
+  rod(-12.32,.58,2.3,-6.02,.58,2.3,.03,chrome);
+  // A scatter of smaller chips near the outer lip catches the window light.
+  for(let i=0;i<205;i++) {
+    const a = rand()*tau, r = .64+rand()*.27;
+    const x=cx+9.9*r*Math.cos(a), z=cz+5.2*r*Math.sin(a);
+    if(Math.abs(x)<2.65 || (Math.abs(x-door)<1.15 && z<3.64)) continue;
+    add(new IcosahedronGeometry(.03+rand()**2*.19,0).scale(1.15,.64,1).rotateY(a),[0x856577,0x514761,0x9e7783][i%3],x,-.375,z);
+  }
+  const geo=own(new BufferGeometry());
+  geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new Float32BufferAttribute(rgb,3));
+  group.add(new Mesh(geo,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
+  const debris=new Group(); group.add(debris);
+  const pebble=own(new IcosahedronGeometry(1,0)),pebbleMat=own(new MeshBasicMaterial({color:0x595377}));
+  for(let i=0;i<24;i++){
+    const m=new Mesh(pebble,pebbleMat),a=i*2.4,s=.035+.22*rand()**2;
+    m.scale.set(s,s*1.24,s*.83);m.rotation.set(rand(),rand(),rand());
+    m.position.set(cx+Math.cos(a)*(11+rand()*3),-2.5-rand()*4,Math.sin(a)*6);
+    debris.add(m);
+  }
+  function update(t:number, docked:boolean) {
+    const flutter = Math.sin(3.4*t) + .4*Math.sin(13*t);
+    pink.material.opacity=.29+.035*flutter;
+    signMat.opacity = .976+.018*flutter;
+    beacon.material.opacity = .11+.88*Math.max(0,Math.cos(t*3.7))**12;
+    debris.position.y=.17*Math.sin(t*.78);
+    // The pilot climbs above the sign on departure. No scenery obscures
+    // returning pilots, even in the low, forward-facing camera.
+    group.position.y = docked ? 0 : -6.2*Math.min(1,t*1.25);
+  }
+  return {group,update};
+}

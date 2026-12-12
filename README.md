@@ -2,16 +2,30 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
-## Interstate 8
+## Interstate 8 · The Open Road
 
-The experiment opens in **Fixed**. Launch and coast for one lap to trace the figure eight. Each circuit takes about 8.3 seconds. It is a free orbit, so tiny deviations eventually grow. In **Drift**, the Bass Star and Ringed Arp World move in small circles with opposite phases. A restart always returns them to the same places.
+Start at the asteroid diner, or select **Flight chart** to inspect the moving system. Launch from either view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. The diner is scenery and has no gravity or collision surface.
+
+* **+10%** and **+15%** increase all four masses over Drift. The centers of their orbits and the launch point are 16% farther from the middle. The right pair still moves. Planet radii scale with the cube root of mass. The outer boundary and steering force stay fixed. Each layout has separate bests.
+* **Reserve** holds one extra boost. Skim within 65% of a radius above the surface to begin earning it. Within 10% earns a full charge. The faint part of the meter is provisional until you clear that planet’s inner ring. The usual boost gets spent first. When it is empty and the reserve is full, tap Space again after the burn ends.
+* **Peak 130 & escape** adds an optional challenge and a musical cue. Reach 130 anywhere on the way and finish through the arc. The results separate your peak, your last northbound crossing through the middle, and your speed at the actual field boundary. Only completed escapes count for records.
+* **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
+* **Show timing cues** suggests a forgiving first escape. The faster or stranger lines are yours to discover. Try holding left for a little over half a second on launch to cut close to the moon, then coast. Small timing changes matter here.
+
+Run `node scripts/open-road-probe.mjs` for a repeatable comparison of 96 different opening turns per layout. This measures passive survival after one input. It does not estimate success rates for a pilot who keeps steering.
+
+### Original Interstate 8
+
+Choose **Interstate 8** in Worlds for **Fixed**. Launch and coast for one lap to trace the figure eight. Each circuit takes about 8.3 seconds. It is a free orbit, so tiny deviations eventually grow. In **Drift**, the Bass Star and Ringed Arp World move in small circles with opposite phases. A restart always returns them to the same places.
 
 Break the orbit through the gold arc at the top of the scanner. It spans 30 degrees. The dotted line shows the next six seconds if you let go. When the arc lights up and the display says **On course · coast**, release the turn. A pink dot at the field edge shows where you would miss. You can take any route to the arc.
 
-**Show timing cues** counts down one possible line from launch. It never steers for you. For a first escape, tap Space to boost on your first trip through the middle. The close pass on the right refills it. Hold D or Right on the return, boost again halfway through the turn, then let go.
+**Show timing cues** counts down one possible line from launch. It never steers for you. Tap Space to boost on your first trip through the middle. A close pass on the right refills it. Hold D or Right on the return, boost again during the turn, then let go.
 
 | Flight time in seconds | First boost | Hold right | Second boost | Release |
 | --- | ---: | ---: | ---: | ---: |
+| Open Road +10% | 2.30 | 9.40 | 9.85 | 10.95 |
+| Open Road +15% | 2.20 | 9.15 | 9.80 | 10.60 |
 | Fixed | 1.90 | 6.85 | 7.25 | 7.60 |
 | Drift | 1.90 | 7.45 | 7.85 | 8.20 |
 

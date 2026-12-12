@@ -1,4 +1,5 @@
-import { InterstateRun, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, exitHalfAngle } from "../game/interstate.js";
+import { DinerRadio } from "../game/diner-radio.js";
+import { InterstateRun, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, exitHalfAngle } from "../game/interstate.js";
 import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
@@ -179,8 +180,9 @@ var OrbitSystem = class {
     const c = JSON.parse(JSON.stringify(preset));
     this.isNeedle = c.id === courseId;
     this.isHome = c.id === homePreset.id;
-    this.highway = c.id === interstateId || c.id === driftId;
-    this.moving = c.id === driftId;
+    this.extra = c.id === openIds[0] ? 10 : c.id === openIds[1] ? 15 : 0;
+    this.highway = !!this.extra || c.id === interstateId || c.id === driftId;
+    this.moving = !!this.extra || c.id === driftId;
     this.name = c.name || "Custom";
     this.planets = (c.planets || []).slice(0, 4).map((p) => ({ ...makePlanet(p.type, p.path), ...p, path: { ...makePlanet(p.type, p.path).path, ...p.path } }));
     this.pad = { x: 0, z: 90, angle: -90, speed: 40, ...c.pad || {} };
@@ -193,7 +195,7 @@ var OrbitSystem = class {
     this.mode = "edit";
     this.needle = null;
     this.home = null;
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra) : null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -216,7 +218,7 @@ var OrbitSystem = class {
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
-    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed) : null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed, this.extra) : null;
     this.home = this.isHome ? new HomeRun() : null;
     this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
@@ -224,14 +226,18 @@ var OrbitSystem = class {
     this.t = 0;
     return this;
   }
+  get usingReserve() {
+    return this.interstate?.reserve === 1 && this.flight?.boostReady === false;
+  }
   get boostState() {
     if (!this.flight) return "ready";
     if (this.flight.burnSteps > 0) return "burning";
-    if (this.flight.boostReady) return "ready";
+    if (this.flight.boostReady || this.interstate?.reserve === 1) return "ready";
     return this.flight.closePass.includes(true) ? "inside" : "spent";
   }
   boost() {
     if (this.mode !== "flight" || this.boostState !== "ready") return false;
+    if (this.usingReserve) this.interstate.reserve = 0;
     this.flight.boostReady = false;
     this.flight.burnSteps = BURN_STEPS;
     return true;
@@ -268,7 +274,11 @@ var OrbitSystem = class {
       } else if (this.interstate) {
         const x = f.x, z = f.z, speed = Math.hypot(f.vx, f.vz);
         f.substep(events);
+        const goal = this.speedGoal && this.extra && this.interstate.peak < roadTarget;
         this.interstate.advance(x, z, speed, f, BOUNDS);
+        if (goal && !f.done && this.interstate.peak >= roadTarget) {
+          events.push({ type: "speedGoal", t: f.t });
+        }
         if (this.interstate.escaped) {
           f.done = "escaped";
           events[events.length - 1].type = "escaped";
@@ -572,6 +582,7 @@ PRESETS.push({
 });
 PRESETS.push(homePreset);
 PRESETS.push(highwayPreset(false, makePlanet, setMass), highwayPreset(true, makePlanet, setMass));
+PRESETS.push(openPreset(10, makePlanet, setMass), openPreset(15, makePlanet, setMass));
 var DEFAULT_PRESET = PRESETS[0];
 
 // meridian/browser-hygiene.ts
@@ -2224,6 +2235,8 @@ var MeridianOrbit = class {
       this.starGain.disconnect();
       this.planetSine = null;
     }
+    this.radio?.output.disconnect();
+    this.radio = null;
     this.commonTone?.stop();
     this.engine?.dispose();
     this.ctx = null;
@@ -2428,8 +2441,17 @@ var MeridianOrbit = class {
     this.roadLobe = system.interstate?.lobe ?? 0;
     if (system.mode !== this.mode) this._modeChange(this.mode, system.mode, system);
     this._escapeMix(system, now);
+    if (system.radio && system.interstate?.extra) this.radio ??= new DinerRadio(this);
+    this.radio?.update(system, now);
     for (const e of events) {
       if (e.type === "ring") this._ring(system, e);
+      if (e.type === "speedGoal") {
+        const notes = this.chord(now);
+        this._fm(now + .01, notes[notes.length - 1] + 12, {
+          modRatio: 1, index: .85, indexEnd: .05, attack: .016,
+          level: .11, decay: 1.8, cutoff: 2200
+        });
+      }
       if (e.type === "gate") this._gate(e.number);
       if (e.type === "homeGate") this._homeNote(e.number);
       if (e.type === "homePost") this._noise(now + 0.006, {

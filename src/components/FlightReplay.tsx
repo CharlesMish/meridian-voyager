@@ -1,4 +1,4 @@
-import { isHighwayTake } from "../game/interstate";
+import { isOpenTake, isHighwayTake } from "../game/interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
 import { drawExit } from "../game/interstate-view";
 import { homeGates, homePreset, gatePost } from "../game/home-course";
@@ -81,6 +81,12 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.globalAlpha = 1;
     });
     arches.forEach(({left,right,color}) => line(surface,left.x,left.z,right.x,right.z,color));
+    if (isOpenTake(take.name) && frames.length) {
+      surface.fillStyle="#ffe1a7"; surface.textAlign="center"; surface.font=(11*dpr)+"px system-ui";
+      const x=X(frames[0].x), y=Z(frames[0].z);
+      surface.beginPath(); surface.arc(x,y,3*dpr,0,2*Math.PI); surface.fill();
+      surface.fillText("Diner",x,y-9*dpr);
+    }
     if (highway) drawExit(surface, X(0), Z(0), BOUNDS * scale, 2.4 * dpr);
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);

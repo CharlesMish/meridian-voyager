@@ -1,4 +1,5 @@
-import { isHighwayTake } from "./interstate";
+import { makeDiner } from "./diner";
+import { isOpenTake, isHighwayTake } from "./interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
 import { makeExit } from "./interstate-view";
 import { homeGates, homePreset } from "./home-course";
@@ -30,6 +31,11 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   if (take.name === homePreset.name) scene.add(buildNeedleView(own, homeGates).group);
   const exit = isHighwayTake(take.name) ? makeExit(own, BOUNDS) : null;
   if (exit) scene.add(exit.group);
+  const station = isOpenTake(take.name) && take.frames.length ? makeDiner(own) : null;
+  if (station) {
+    station.group.position.set(take.frames[0].x,0,take.frames[0].z);
+    scene.add(station.group);
+  }
   let disposed = false;
   const manager = new T.LoadingManager();
   const loaded = new Promise<void>(resolve => { manager.onLoad = resolve; });
@@ -130,6 +136,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
     draw(time:number, view: "front" | "onboard" = "front") {
       if(!frames.length)return 0;
       exit?.update(time);
+      station?.update(time, false);
       if(time<frames[index].time) index=tail=0;
       while(index+1<frames.length && frames[index+1].time<=time)index++;
       const j=Math.min(index+1,frames.length-1),a=frames[index],b=frames[j];
