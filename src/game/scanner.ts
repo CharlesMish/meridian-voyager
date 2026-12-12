@@ -1,12 +1,12 @@
 import { BOUNDS, PLANET_TYPES } from "../vendor/meridian-orbit-kit.js";
-import { drawExit } from "./interstate-view";
+import { drawExit, drawCoastRing } from "./interstate-view";
 import { gates } from "./needle";
 import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
-type Forecast = {end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
-type Field = {interstate: {extra:number} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
+type Forecast = {cleanBreak:boolean; end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
+type Field = {interstate: {extra:number;phase:string} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
-export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0) {
+export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0, rejoin = false) {
   const width = canvas.clientWidth;
   const size = Math.round(width * Math.min(devicePixelRatio || 1, 2));
   const ctx = canvas.getContext("2d");
@@ -37,12 +37,14 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
     ctx.strokeStyle = "#b4c6ff80"; ctx.lineWidth = 1; ctx.stroke();
   }
   if (field.interstate?.extra) {
+    drawCoastRing(ctx, center, center, scale, field.interstate.phase, forecast.cleanBreak);
     circle(field.pad,3.7,"#ffd897");
     circle(field.pad,1.45,"#ffd897",true);
   }
   path(trail, "#9e85d4ae", 1.35);
   ctx.setLineDash([3,2]); path(forecast.points, "#fff3dc", 1.4); ctx.setLineDash([]);
   forecast.rings.forEach(p => circle(p, 1.5, PLANET_TYPES[field.planets[p.planet].type].color, true));
+  if (rejoin && forecast.rings.length) circle(forecast.rings[0], 4.2, "#c5fff4");
   if (nextGate !== null) gates.forEach((g,i) => {
     ctx.strokeStyle = i < nextGate ? "#849fb0" : g.color;
     ctx.lineWidth = 2;

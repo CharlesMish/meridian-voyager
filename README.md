@@ -8,9 +8,25 @@ Start at the asteroid diner, or select **Flight chart** to inspect the moving sy
 
 * **+10%** and **+15%** increase all four masses over Drift. The centers of their orbits and the launch point are 16% farther from the middle. The right pair still moves. Planet radii scale with the cube root of mass. The outer boundary and steering force stay fixed. Each layout has separate bests.
 * **Reserve** holds one extra boost. Skim within 65% of a radius above the surface to begin earning it. Within 10% earns a full charge. The faint part of the meter is provisional until you clear that planet’s inner ring. The usual boost gets spent first. When it is empty and the reserve is full, tap Space again after the burn ends.
-* **Peak 130 & escape** adds an optional challenge and a musical cue. Reach 130 anywhere on the way and finish through the arc. The results separate your peak, your last northbound crossing through the middle, and your speed at the actual field boundary. Only completed escapes count for records.
+* **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. The peak, the last northbound pass through the middle, the speed at the gold arc and the time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
-* **Show timing cues** suggests a forgiving first escape. The faster or stranger lines are yours to discover. Try holding left for a little over half a second on launch to cut close to the moon, then coast. Small timing changes matter here.
+
+### Clean Break
+
+Fly inside the dashed mint ring. Set up your exit there, then finish your last burn and release the turn before crossing back out. Coast all the way through the gold arc for a Clean Break and a quiet closing chord. Any route and speed can qualify. The diner starts just outside the mint ring, so you have to enter it first.
+
+The dashed circle brightens on a clean coast. Turning or boosting outside dims it. You can still escape normally, or go back inside for another try on the same flight. With Guides on, after eight quiet seconds the scanner highlights the first note on a safe return if it can see one. When coasting would reach gold within six seconds, the display estimates your actual speed at the arc. Mint text means the predicted finish is clean.
+
+**Best clean exit** tracks the highest speed carried cleanly through the arc on each layout. Earlier records stay in the ordinary standings. Newly kept flights include the ring, result and recorded sound.
+
+**Timing cues** offers a two-boost **First exit** and a three-boost **Fast exit**. For Fast exit, tap Space, then on the second cue tap Space as you start holding Right. Tap Space again while holding the turn, then release Right. These are example inputs, in seconds from launch. The game never takes the controls.
+
+| Fast exit | Boost | Boost + hold right | Boost again | Release right |
+| --- | ---: | ---: | ---: | ---: |
+| +10% | 2.05 | 8.88 | 9.60 | 10.10 |
+| +15% | 2.00 | 8.67 | 9.40 | 9.90 |
+
+Run `node scripts/clean-break-probe.mjs` to measure timing sensitivity around Fast exit. Each of five actions lands early, on time or late at 60 Hz. The script tries all 243 combinations at each margin. The speed statistics include only clean finishes on this one route.
 
 Run `node scripts/open-road-probe.mjs` for a repeatable comparison of 96 different opening turns per layout. This measures passive survival after one input. It does not estimate success rates for a pilot who keeps steering.
 
@@ -20,16 +36,16 @@ Choose **Interstate 8** in Worlds for **Fixed**. Launch and coast for one lap to
 
 Break the orbit through the gold arc at the top of the scanner. It spans 30 degrees. The dotted line shows the next six seconds if you let go. When the arc lights up and the display says **On course · coast**, release the turn. A pink dot at the field edge shows where you would miss. You can take any route to the arc.
 
-**Show timing cues** counts down one possible line from launch. It never steers for you. Tap Space to boost on your first trip through the middle. A close pass on the right refills it. Hold D or Right on the return, boost again during the turn, then let go.
+**Show timing cues** counts down one possible line from launch, also available as **First exit** on The Open Road. It never steers for you. Tap Space to boost on your first trip through the middle. A close pass on the right refills it. Hold D or Right on the return, boost again during the turn, then let go.
 
 | Flight time in seconds | First boost | Hold right | Second boost | Release |
 | --- | ---: | ---: | ---: | ---: |
-| Open Road +10% | 2.30 | 9.40 | 9.85 | 10.95 |
-| Open Road +15% | 2.20 | 9.15 | 9.80 | 10.60 |
+| Open Road +10% | 2.30 | 9.40 | 9.85 | 10.75 |
+| Open Road +15% | 2.20 | 9.15 | 9.80 | 10.40 |
 | Fixed | 1.90 | 6.85 | 7.25 | 7.60 |
 | Drift | 1.90 | 7.45 | 7.85 | 8.20 |
 
-The browser tracks three independent bests per layout for successful escapes. **Crossing** measures speed through the middle on your last northbound pass, within 20 units of the center. Circling back or taking a wide detour clears that reading. **Peak speed** and **Time** count even if you skip the middle.
+Fixed and Drift have three independent bests each for successful escapes. **Crossing** measures speed through the middle on your last northbound pass, within 20 units of the center. Circling back or taking a wide detour clears that reading. **Peak speed** and **Time** count even if you skip the middle.
 
 The default harmony follows the flight. The left loop plays Gmaj7 and the right plays D6, with D3, F♯3 and B3 held over G2 or D2. On the way out the beat drops away, the planet voices recede and a single B trails off. Turn back and the mix returns. **Sound** lets you switch percussion off, change the tempo or try other voices. Use **Keep this flight** to save a run and **Worlds** to revisit the other systems.
 

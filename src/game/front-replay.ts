@@ -1,7 +1,7 @@
 import { makeDiner } from "./diner";
 import { isOpenTake, isHighwayTake } from "./interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
-import { makeExit } from "./interstate-view";
+import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, homePreset } from "./home-course";
 import { buildNeedleView } from "./needle-view";
 import { onboardCamera } from "./onboard";
@@ -31,6 +31,8 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   if (take.name === homePreset.name) scene.add(buildNeedleView(own, homeGates).group);
   const exit = isHighwayTake(take.name) ? makeExit(own, BOUNDS) : null;
   if (exit) scene.add(exit.group);
+  const coast = take.frames[0]?.coast ? makeCoastRing(own) : null;
+  if (coast) scene.add(coast.ring);
   const station = isOpenTake(take.name) && take.frames.length ? makeDiner(own) : null;
   if (station) {
     station.group.position.set(take.frames[0].x,0,take.frames[0].z);
@@ -140,6 +142,7 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
       if(time<frames[index].time) index=tail=0;
       while(index+1<frames.length && frames[index+1].time<=time)index++;
       const j=Math.min(index+1,frames.length-1),a=frames[index],b=frames[j];
+      if (coast && a.coast) coast.update(a.coast);
       const u=T.MathUtils.clamp((time-a.time)/(b.time-a.time||1),0,1),mix=(x:number,y:number)=>T.MathUtils.lerp(x,y,u);
       const x=mix(a.x,b.x),z=mix(a.z,b.z),angle=mix(yaw[index],yaw[j]);
       ship.position.set(x,1.15,z);ship.rotation.y=Math.PI/2-angle;

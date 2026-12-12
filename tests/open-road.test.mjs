@@ -47,6 +47,8 @@ test('cue lines escape below the optional target at 30, 60, 120 and 240 Hz', () 
   for (const id of openIds) for (const rate of [30,60,120,240]) {
     const {s,forecast} = fly(id,roadCues[launch(id).extra],rate);
     assert.equal(forecast.end,'escaped');
+    assert.equal(forecast.cleanBreak,true);
+    assert.equal(s.interstate.cleanBreak,true);
     assert.equal(s.mode,'arrived');
     assert(s.interstate.peak < roadTarget);
     assert(s.interstate.peak > s.interstate.crossing);

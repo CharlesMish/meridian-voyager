@@ -831,7 +831,7 @@ input[type="range"]::-moz-range-thumb {
   .open-road .bottom:not(.in-flight) .dock .btn { max-width: 135px; white-space: normal; }
 }
 @media (max-height: 520px) {
-  .open-road .road-intro p + p, .open-road .eyebrow, .open-road .mark { display:none; }
+  .open-road .eyebrow, .open-road .mark { display:none; }
   .open-road .road-options { gap: 2px; }
   .open-road .road-options .btn { height: 30px; }
   .open-road .bottom:not(.in-flight) { gap: 6px; }
@@ -852,4 +852,22 @@ input[type="range"]::-moz-range-thumb {
   .open-road .road-intro h2 { font-size: 1.2rem; }
   .open-road .road-options label { font-size:.75rem; }
   .open-road .bottom:not(.in-flight) .dock .btn { min-width:100px; max-width:120px; white-space:normal; }
+}
+
+/* The dashed mint ring marks the start of a clean coast to the gold arc. */
+.open-road .mint { color: #9fefdc; }
+.open-road .road-options select {
+  font: inherit; color: #faf8ff; background: var(--road-glass); color-scheme: dark;
+  padding: 4px 8px; border: 1px solid #ffffff40; border-radius: 12px; cursor: pointer;
+}
+.open-road .endcard { top: 50%; gap: 9px; width: min(400px, 96vw); }
+.departure-note { font-size: .88rem; color: #d2d4e7; }
+.peak-badge { display: block; color: var(--road-gold); font-weight: 600; }
+.open-road .road-cue { min-width: min(218px, 40vw); }
+@media (max-height: 520px) {
+  .open-road .endcard { gap: 5px; padding: 10px; width: min(505px, 96vw); }
+  .open-road .endcard h2 { font-size: 1.28rem; }
+  .open-road .departure-note, .open-road .escape-results { font-size: .78rem; }
+  .open-road .escape-results th, .open-road .escape-results td { padding: 1px 4px; }
+  .open-road .road-options select { padding: 2px 4px; }
 }

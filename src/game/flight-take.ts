@@ -1,6 +1,7 @@
 export type FlightFrame = {
   time: number;
   heading?: number;
+  coast?: string;
   x: number;
   z: number;
   planets: number[][];
@@ -9,6 +10,7 @@ export type FlightFrame = {
 };
 
 export type FlightTake = {
+  departure?: { clean: boolean; speed: number; peak: number };
   replayView?: "front" | "chart" | "onboard";
   name: string;
   types: string[];

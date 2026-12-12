@@ -4,10 +4,16 @@ export const interstateId = 'interstate-8';
 export const driftId = 'interstate-8-drift';
 export const openIds = ['open-road', 'open-road-15'];
 export const roadTarget = 130;
+export const coastRadius = 100;
+// Fast line: boost, boost while starting a right turn, boost again, let go.
+export const fastCues = {
+  10: [2.05, 8.88, 9.60, 10.10],
+  15: [2.00, 8.67, 9.40, 9.90],
+};
 // A suggested line only. Offsets are in simulation seconds from launch.
 export const roadCues = {
-  10: [2.3, 9.4, 9.85, 10.95],
-  15: [2.2, 9.15, 9.8, 10.6],
+  10: [2.3, 9.4, 9.85, 10.75],
+  15: [2.2, 9.15, 9.8, 10.4],
 };
 export const roadChords = [[43, 50, 54, 59], [38, 50, 54, 59]];
 export const chordNames = ['Gmaj7', 'D6'];
@@ -76,6 +82,21 @@ export function boundaryAngle(x, z, end, radius) {
   return Math.atan2(x + u * dx, -(z + u * dz));
 }
 
+export function boundarySpeed(x, z, speed, end, radius) {
+  return speed + boundaryFraction(x, z, end, radius) * (Math.hypot(end.vx, end.vz) - speed);
+}
+
+// The diner is OUTSIDE the line at launch. Only an outward crossing after
+// entering the field can start a coast. Every return gives a fresh attempt.
+// "burning" is sampled before the integrator spends the last burn step.
+export function coastPhase(phase, f, burning) {
+  if (f.x * f.x + f.z * f.z <= coastRadius * coastRadius) return 'inside';
+  if (phase !== 'inside' && phase !== 'coast') return phase;
+  if (burning) return 'boosted';
+  if (f.thrust) return 'steered';
+  return 'coast';
+}
+
 function skimCredit(distance) {
   if (distance == null || distance >= 1.65) return 0;
   return distance <= 1.1 ? 1 : (1.65 - distance) / .55;
@@ -89,6 +110,12 @@ export class InterstateRun {
   escaped = false;
 
   exitSpeed = null;
+  phase = 'launch';
+
+  get cleanBreak() {
+    return !!this.extra && this.escaped && this.phase === 'coast';
+  }
+
   reserve = 0;
   closest = [];
 
@@ -118,7 +145,8 @@ export class InterstateRun {
     }
   }
 
-  advance(x, z, speed, f, radius) {
+  advance(x, z, speed, f, radius, burning = false) {
+    if (this.extra) this.phase = coastPhase(this.phase, f, burning);
     if (this.extra && !f.done) this.skim(f);
     const v = Math.hypot(f.vx, f.vz);
     this.peak = Math.max(this.peak, v);
@@ -133,7 +161,7 @@ export class InterstateRun {
     // A new trip around either lobe invalidates a previous departure.
     if (f.z > 0 || Math.abs(f.x) > 48) this.crossing = null;
     if (f.done === 'lost') {
-      this.exitSpeed = speed + boundaryFraction(x, z, f, radius) * (v - speed);
+      this.exitSpeed = boundarySpeed(x, z, speed, f, radius);
       this.angle = boundaryAngle(x, z, f, radius);
       this.escaped = Math.abs(this.angle) <= exitHalfAngle;
     }
@@ -144,9 +172,10 @@ export function readRecords(slot) {
   try {
     const stored = JSON.parse(localStorage.getItem(recordKey(slot)) || '{}');
     const valid = value => Number.isFinite(value) && value > 0 ? value : null;
-    return { crossing: valid(stored.crossing), peak: valid(stored.peak), exitSpeed: valid(stored.exitSpeed), time: valid(stored.time) };
+    return { crossing: valid(stored.crossing), peak: valid(stored.peak), exitSpeed: valid(stored.exitSpeed),
+      cleanExit: valid(stored.cleanExit), time: valid(stored.time) };
   } catch {
-    return { crossing: null, peak: null, exitSpeed: null, time: null };
+    return { crossing: null, peak: null, exitSpeed: null, cleanExit: null, time: null };
   }
 }
 
@@ -156,6 +185,8 @@ export function saveEscape(run, time, previous) {
   if (!run.escaped) return previous;
   const best = {
     crossing: Math.max(previous.crossing || 0, run.crossing || 0) || null,
+    // An existing best has no input history and cannot establish a clean result.
+    cleanExit: run.cleanBreak ? Math.max(previous.cleanExit || 0, run.exitSpeed) : previous.cleanExit ?? null,
     exitSpeed: Math.max(previous.exitSpeed || 0, run.exitSpeed || 0) || null,
     peak: Math.max(previous.peak || 0, run.peak),
     time: Math.min(previous.time || Infinity, time),

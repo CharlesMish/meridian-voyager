@@ -1,6 +1,6 @@
 import { makeDiner } from "./diner";
 import { openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
-import { makeExit } from "./interstate-view";
+import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, type HomeRun } from "./home-course";
 import { loadBest, saveBest, type NeedleRun } from "./needle";
 import { buildNeedleView } from "./needle-view";
@@ -81,6 +81,8 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 export type HudSnapshot = {
   road: null | {
     extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; radio: boolean;
+    phase: string; clean: boolean; cleanAhead: boolean; forecastSpeed: number | null;
+    rejoin: boolean; steering: boolean; record: boolean;
     moving: boolean; lobe: number; crossing: number | null; peak: number;
     escaped: boolean; angle: number | null; aligned: boolean;
     records: ReturnType<typeof readRecords>;
@@ -152,7 +154,7 @@ type SystemLike = {
   predict: (seconds?: number) => {
     points: { x: number; z: number; t: number }[];
     rings: { planet: number; ring: number; x: number; z: number }[];
-    end: string | null;
+    end: string | null; exitSpeed: number | null; cleanBreak: boolean;
   };
   planetPositions: () => { x: number; z: number }[];
   rocket: { x: number; z: number; speed: number; heading: number; turn: number };
@@ -390,6 +392,11 @@ export class OrbitWorld {
   private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === openIds[0]);
   private exit!: ReturnType<typeof makeExit>;
   private aligned = false;
+  private coast!: ReturnType<typeof makeCoastRing>;
+  private forecastSpeed: number | null = null;
+  private cleanAhead = false;
+  private cleanRecord = false;
+  private rejoin = false;
   private roadRecords: Record<number, ReturnType<typeof readRecords>> = {
     0: readRecords(false), 1: readRecords(true), 10: readRecords(10), 15: readRecords(15),
   };
@@ -527,6 +534,8 @@ export class OrbitWorld {
     this.buildGround();
     this.exit = makeExit(item => this.track(item), BOUNDS);
     this.scene.add(this.exit.group);
+    this.coast = makeCoastRing(item => this.track(item));
+    this.scene.add(this.coast.ring);
     this.diner = makeDiner(item => this.track(item));
     this.scene.add(this.diner.group);
     this.apronLight = new PointLight(0xffddc0, 0, 9);
@@ -610,6 +619,7 @@ export class OrbitWorld {
     this.endPlanet = null;
     this.endName = null;
     this.aligned = false;
+    this.cleanRecord = false;
     this.system.launch();
     this.needleRecord = false;
     if (this.system.isNeedle) {
@@ -635,7 +645,9 @@ export class OrbitWorld {
 
   private sampleCapture() {
     if (!this.capture) return;
+    const run = this.system.interstate;
     this.capture.frame({
+      ...(run?.extra ? { coast: run.phase } : {}),
       x: this.system.rocket.x, z: this.system.rocket.z, heading: this.system.rocket.heading,
       planets: this.system.planetPositions().map(p => [p.x, p.z]),
       color: this.takeColor, notes: this.notes,
@@ -658,6 +670,10 @@ export class OrbitWorld {
     if (!capture) return;
     const take = await capture.finish();
     if (this.takeId !== id) return;
+    const run = this.system.interstate;
+    if (run?.extra && run.escaped && !take.limited) {
+      take.departure = { clean: run.cleanBreak, speed: run.exitSpeed!, peak: run.peak };
+    }
     this.completedTake = take;
     this.hudForce = true;
   }
@@ -1459,6 +1475,13 @@ export class OrbitWorld {
       const plottingRoad = this.system.interstate && this.system.mode === "edit";
       const preview = showPreview ? this.system.predict(plottingRoad ? 8.3 : 6) : null;
       this.aligned = preview?.end === "escaped";
+      this.forecastSpeed = preview?.exitSpeed ?? null;
+      this.cleanAhead = !!preview?.cleanBreak;
+      const road = this.system.interstate;
+      this.coast.ring.visible = !!road?.extra && !this.docked;
+      if (road?.extra) this.coast.update(road.phase, this.cleanAhead);
+      this.rejoin = !!(road?.extra && this.guides && this.system.mode === "flight" &&
+        this.system.t - this.lastNoteTime >= 8 && preview?.rings.length && !preview.end);
       this.exit.group.visible = !!this.system.interstate && !this.docked;
       this.diner.group.visible = !!this.system.interstate?.extra;
       if (this.diner.group.visible) {
@@ -1479,7 +1502,7 @@ export class OrbitWorld {
       this.updateTrail();
       const scanner = this.hooks.scannerCanvas?.();
       if (scanner && preview && this.elapsed >= this.nextScannerFrame) {
-        drawScanner(scanner, this.system, preview, this.trail, this.system.isNeedle ? this.system.needle?.next ?? 0 : null, this.racingLine, this.system.home, this.system.t);
+        drawScanner(scanner, this.system, preview, this.trail, this.system.isNeedle ? this.system.needle?.next ?? 0 : null, this.racingLine, this.system.home, this.system.t, this.rejoin);
         this.nextScannerFrame = this.elapsed + 1 / 20;
       }
       if (preview) this.updatePreview(preview);
@@ -1492,6 +1515,7 @@ export class OrbitWorld {
           const run = this.system.interstate;
           if (run?.escaped) {
             const index = run.slot;
+            this.cleanRecord = run.cleanBreak && run.exitSpeed! > (this.roadRecords[index].cleanExit ?? 0);
             this.roadRecords[index] = saveEscape(run, this.system.t, this.roadRecords[index]);
           } else if (!run && this.lastMode === "flight") this.recordFlight();
           this.endAt = this.elapsed;
@@ -2036,6 +2060,8 @@ export class OrbitWorld {
     const run = this.system.interstate;
     return {
       road: run ? {
+        phase: run.phase, clean: run.cleanBreak, cleanAhead: this.cleanAhead, forecastSpeed: this.forecastSpeed,
+        record: this.cleanRecord, rejoin: this.rejoin, steering: !!this.system.thrust,
         moving: run.moving, lobe: run.lobe, peak: run.peak, crossing: run.crossing,
         escaped: run.escaped, angle: run.angle, aligned: this.aligned,
         extra: run.extra, reserve: run.reserve, pending: run.pending, usingReserve: this.system.usingReserve,

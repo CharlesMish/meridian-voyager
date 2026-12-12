@@ -1,8 +1,8 @@
 import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group,
-  Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry,
+  Mesh, MeshBasicMaterial, RingGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
-import { exitHalfAngle } from './interstate';
+import { coastRadius, exitHalfAngle } from './interstate';
 
 // A low curtain of light follows the same circular arc that scores the flight.
 export function makeExit(track: <T extends {dispose():void}>(item:T)=>T, radius: number) {
@@ -86,5 +86,59 @@ export function drawExit(ctx: CanvasRenderingContext2D, x: number, y: number, ra
     ctx.stroke();
     ctx.restore();
   }
+  ctx.restore();
+}
+
+// The world, scanner and exported chart all share the same commitment line.
+// A broken dash pattern keeps it distinct from the solid musical rings.
+export function makeCoastRing(track: <T extends {dispose():void}>(item:T)=>T) {
+  const geometry = track(new RingGeometry(coastRadius-2.2, coastRadius+2.2, 384));
+  const light = track(new ShaderMaterial({
+    side: DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
+    blending: AdditiveBlending,
+    uniforms: { radius: {value:coastRadius}, lit:{value:0}, spent:{value:0} },
+    vertexShader: `
+      varying vec2 loc;
+      void main() {
+        loc = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 loc;
+      uniform float radius, lit, spent;
+      void main() {
+        float dist = abs(length(loc)-radius);
+        float theta = atan(loc.y,loc.x);
+        float dashes = smoothstep(-.24,.14,cos(96.*theta)+.16);
+        float notches = smoothstep(.991,.9995,cos(24.*theta));
+        float width = max(.17, fwidth(dist)*.8);
+        float core = 1.-smoothstep(0.,width*1.6,dist);
+        float ink = core*(.08+.78*dashes) + .24*exp(-2.*dist) + notches*exp(-dist*.8);
+        float power = (.63+.56*lit-.28*spent)*(1.-smoothstep(1.2,2.2,dist));
+        vec3 color = mix(vec3(.31,1.,.83),vec3(.63,.70,.85),spent);
+        gl_FragColor = vec4(color, min(1., ink*power));
+      }`,
+  }));
+  const ring = new Mesh(geometry, light);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = .12;
+  return { ring, update(phase:string, aligned=false) {
+    light.uniforms.lit.value = phase === 'coast' || aligned ? 1 : 0;
+    light.uniforms.spent.value = phase === 'steered' || phase === 'boosted' ? 1 : 0;
+  }};
+}
+
+export function drawCoastRing(ctx: CanvasRenderingContext2D, x:number, y:number, scale:number,
+  phase:string, aligned=false, weight=1) {
+  const r = coastRadius*scale;
+  const spent = phase === 'steered' || phase === 'boosted';
+  const bright = phase === 'coast' || aligned;
+  ctx.save();
+  ctx.lineWidth = (bright ? 1.7 : 1.1)*weight;
+  ctx.strokeStyle = spent ? '#a8b0cb80' : bright ? '#9effe8' : '#7fe9cfc9';
+  ctx.setLineDash([.135*r,.06135*r]);
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.stroke();
   ctx.restore();
 }

@@ -1,5 +1,5 @@
 import { DinerRadio } from "../game/diner-radio.js";
-import { InterstateRun, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, exitHalfAngle } from "../game/interstate.js";
+import { InterstateRun, openIds, openPreset, roadTarget, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, boundarySpeed, coastPhase, exitHalfAngle } from "../game/interstate.js";
 import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
@@ -273,9 +273,10 @@ var OrbitSystem = class {
         }
       } else if (this.interstate) {
         const x = f.x, z = f.z, speed = Math.hypot(f.vx, f.vz);
+        const burning = f.burnSteps > 0;
         f.substep(events);
         const goal = this.speedGoal && this.extra && this.interstate.peak < roadTarget;
-        this.interstate.advance(x, z, speed, f, BOUNDS);
+        this.interstate.advance(x, z, speed, f, BOUNDS, burning);
         if (goal && !f.done && this.interstate.peak >= roadTarget) {
           events.push({ type: "speedGoal", t: f.t });
         }
@@ -322,18 +323,21 @@ var OrbitSystem = class {
   predict(seconds = 6, every = 6) {
     const f = this.mode === "flight" && this.flight ? this.flight.clone() : this._newFlight();
     const t0 = f.t, points = [{ x: f.x, z: f.z, t: f.t }], rings = [], ev = [];
+    let phase = this.interstate?.phase, exitSpeed = null;
     const n = Math.round(seconds / STEP);
     for (let k = 1; k <= n && !f.done; k++) {
       ev.length = 0;
-      const x = f.x, z = f.z;
+      const x = f.x, z = f.z, vx = f.vx, vz = f.vz, burning = f.burnSteps > 0;
       f.substep(ev);
+      if (this.extra) phase = coastPhase(phase, f, burning);
       if (this.interstate && f.done === "lost" && Math.abs(boundaryAngle(x, z, f, BOUNDS)) <= exitHalfAngle) {
         f.done = "escaped";
+        exitSpeed = boundarySpeed(x, z, Math.hypot(vx, vz), f, BOUNDS);
       }
       for (const e of ev) if (e.type === "ring") rings.push(e);
       if (k % every === 0 || f.done) points.push({ x: f.x, z: f.z, t: f.t });
     }
-    return { points, rings, end: f.done, from: t0 };
+    return { points, rings, end: f.done, from: t0, exitSpeed, cleanBreak: phase === "coast" && f.done === "escaped" };
   }
   /** Index and distance of the planet nearest the rocket (for the flyby camera). */
   nearest() {
@@ -2237,6 +2241,8 @@ var MeridianOrbit = class {
     }
     this.radio?.output.disconnect();
     this.radio = null;
+    this.coda?.disconnect();
+    this.coda = null;
     this.commonTone?.stop();
     this.engine?.dispose();
     this.ctx = null;
@@ -2480,7 +2486,30 @@ var MeridianOrbit = class {
       this._tone = tone;
     }
   }
+  // Resolve the B that survives the departure fade with a quiet, open
+  // voicing. Bypass the faded planet bus, but keep mute, limiting and capture.
+  _cleanCoda() {
+    const now = this.now();
+    this.coda = this.ctx.createGain();
+    this.coda.connect(this.out);
+    const chord = this.chord(now);
+    const notes = this.scale === "highway" ? [43, 50, 59, 66] :
+      [chord[0], chord[1], chord[2], chord[0] + 12];
+    notes.forEach((note, i) => {
+      this._fm(now + [.012, .09, .23, .38][i], note, {
+        modRatio: 1, index: .45, indexEnd: .06, indexTau: .34,
+        attack: [.09,.14,.17,.10][i], decay: 1.87 - i * .1,
+        level: [.115,.073,.054,.041][i], cutoff: 1850,
+        pan: [0,-.38,.32,.48][i], dest: this.coda
+      });
+    });
+  }
   _modeChange(from, to, system) {
+    if (this.coda) {
+      this.coda.gain.setTargetAtTime(0, this.now(), .018);
+      this.coda = null;
+    }
+    if (to === "arrived" && system.interstate?.cleanBreak) this._cleanCoda();
     if (this.homeCueBus && (to === "flight" || to === "edit")) {
       this.homeCueBus.disconnect();
       this.homeCueBus = null;

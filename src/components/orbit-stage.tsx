@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
-import { interstateId, driftId, openIds, roadTarget } from "../game/interstate";
+import { interstateId, driftId, openIds } from "../game/interstate";
 import { EscapeResult, FlightStatus } from "./Interstate";
 import { homeGates } from "../game/home-course";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
@@ -86,6 +86,7 @@ export function OrbitStage() {
   const scannerRef = useRef<HTMLCanvasElement>(null);
   const [target, setTarget] = useState(false);
   const [cues, setCues] = useState(false);
+  const [line, setLine] = useState("off");
   const [mixOpen, setMixOpen] = useState(false);
   const [scanner, setScanner] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -303,7 +304,7 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
-          {road && flying && <FlightStatus road={road} time={hud.time} target={target} cues={cues} harmony={hud.scale === "highway"} />}
+          {road && flying && <FlightStatus road={road} time={hud.time} target={target} cues={open ? line !== "off" : cues} fast={open && line === "fast"} harmony={hud.scale === "highway"} />}
           {hud.home && activeGate && !ended && <section className="course-panel" aria-label="Route progress">
             <strong>{editing ? "The Long Way Home" : (hud.home.next + 1) + " / 4 · " + activeGate.name}</strong>
             <span>{editing ? "Fly the four arches in order. The last brings the tune home." :
@@ -405,7 +406,7 @@ export function OrbitStage() {
 
           {ended ? (
             <div className="endcard" role="status">
-              <h2>{road?.escaped ? (open && target && road.peak >= roadTarget ? "130 & out" : "Orbit broken") : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              <h2 className={road?.clean ? "mint" : undefined}>{road?.escaped ? (road.clean ? "Clean Break" : "Orbit broken") : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
               {road ? <EscapeResult road={road} time={hud.time} /> : hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
                 hud.home.next + " of 4 gates cleared. Next was " + homeGates[hud.home.next].name + "."}</p> : hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
                 `${hud.needle.next} of 2 gates cleared. Relaunch for another pass.`}</p> : <p>
@@ -462,13 +463,13 @@ export function OrbitStage() {
             {open ? <>
               <div className="mile">Interstate 8</div>
               <h2>The Open Road</h2>
-              <p>Slingshot through the gold arc to the north.</p>
-              <p>Skim a planet and clear its inner ring to bank boost.</p>
+              <p>Escape through the gold arc at any speed.</p>
+              <p><b className="mint">Clean Break</b> · Coast from the mint ring to gold.<br />Finish boosting and let go before the ring.</p>
             </> : <>
               <h2>Interstate 8</h2>
               <p>{road.moving ? "The right pair drifts. Find a new line to the gold arc." : "Ride the figure eight. Escape through the gold arc."}</p>
             </>}
-            {road.records.time != null && <small>Best escape {road.records.time.toFixed(2)} s · Peak {road.records.peak?.toFixed(1)}</small>}
+            {road.records.time != null && <small>Best escape {road.records.time.toFixed(2)} s · {open && road.records.cleanExit != null ? <span className="mint">Best clean exit {road.records.cleanExit.toFixed(1)}</span> : <>Peak {road.records.peak?.toFixed(1)}</>}</small>}
           </section>}
           {road && editing && <div className="road-options">
             {open ? <>
@@ -477,13 +478,19 @@ export function OrbitStage() {
                 {openIds.map((id,i) => <button key={id} className="btn" aria-pressed={road.extra === (i ? 15 : 10)}
                   onClick={() => selectPreset(presets.findIndex(p => p.id === id))}>{i ? "+15%" : "+10%"}</button>)}
               </div>
-              <label title="Hit 130 anywhere, then escape at any speed"><input type="checkbox" checked={target}
-                onChange={e => { setTarget(e.target.checked); world()?.setSpeedGoal(e.target.checked); }} /> Peak 130 &amp; escape</label>
+              <label title="Sound a cue the first time your speed reaches 130. All escapes count."><input type="checkbox" checked={target}
+                onChange={e => { setTarget(e.target.checked); world()?.setSpeedGoal(e.target.checked); }} /> Tone at 130</label>
             </> : <div role="group" aria-label="Planet motion">
               <button className="btn" aria-pressed={!road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === interstateId))}>Fixed</button>
               <button className="btn" aria-pressed={road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === driftId))}>Drift</button>
             </div>}
-            <label><input type="checkbox" checked={cues} onChange={e => setCues(e.target.checked)} /> Show timing cues</label>
+            {open ? <label>Timing cues
+              <select value={line} onChange={e => setLine(e.target.value)}>
+                <option value="off">Off</option>
+                <option value="first">First exit</option>
+                <option value="fast">Fast exit</option>
+              </select>
+            </label> : <label><input type="checkbox" checked={cues} onChange={e => setCues(e.target.checked)} /> Show timing cues</label>}
           </div>}
           {(!road || flying) && <div className="readout" aria-live="off">
             <span ref={pipRef} className="pip" aria-hidden="true" />

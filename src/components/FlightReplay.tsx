@@ -1,6 +1,6 @@
-import { isOpenTake, isHighwayTake } from "../game/interstate";
+import { isOpenTake, isHighwayTake, coastRadius } from "../game/interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
-import { drawExit } from "../game/interstate-view";
+import { drawExit, drawCoastRing } from "../game/interstate-view";
 import { homeGates, homePreset, gatePost } from "../game/home-course";
 import { gates } from "../game/needle";
 import { flightMovie, videoType } from "../game/flight-video";
@@ -34,6 +34,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
     include(-40, -BOUNDS);
     include(40, -BOUNDS);
   }
+  if (frames[0]?.coast) include(0, 0, coastRadius);
   const courseGates = take.name === homePreset.name ? homeGates : take.name === "Thread the Needle" ? gates : [];
   const arches = courseGates.map(g => ({left: gatePost(g,-1), right: gatePost(g,1), color:g.color}));
   arches.forEach(({left,right}) => { include(left.x,left.z); include(right.x,right.z); });
@@ -87,6 +88,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.beginPath(); surface.arc(x,y,3*dpr,0,2*Math.PI); surface.fill();
       surface.fillText("Diner",x,y-9*dpr);
     }
+    if (a.coast) drawCoastRing(surface, X(0), Z(0), scale, a.coast, false, dpr);
     if (highway) drawExit(surface, X(0), Z(0), BOUNDS * scale, 2.4 * dpr);
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);
@@ -229,7 +231,9 @@ export function FlightReplay({ take, onClose }: { take: FlightTake; onClose?: ()
       onKeyDown={e => e.stopPropagation()} onKeyUp={e => e.stopPropagation()}
       onCancel={e => { e.preventDefault(); onClose?.(); }}>
       <header>
-        <div><small>Kept flight</small><h2 id="flight-replay-title">{take.name}</h2></div>
+        <div><small>Kept flight</small><h2 id="flight-replay-title">{take.name}</h2>
+          {take.departure && <small>{take.departure.clean ? "Clean Break" : "Escape"} · Exit {take.departure.speed.toFixed(1)} · Peak {take.departure.peak.toFixed(1)}</small>}
+        </div>
         {onClose && <button onClick={onClose} type="button">Close</button>}
       </header>
       <div className="replay-views" role="group" aria-label="Replay camera">
