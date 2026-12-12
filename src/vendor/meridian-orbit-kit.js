@@ -1,3 +1,4 @@
+import { InterstateRun, interstateId, driftId, highwayPreset, roadChords, boundaryAngle, exitHalfAngle } from "../game/interstate.js";
 import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
@@ -178,6 +179,8 @@ var OrbitSystem = class {
     const c = JSON.parse(JSON.stringify(preset));
     this.isNeedle = c.id === courseId;
     this.isHome = c.id === homePreset.id;
+    this.highway = c.id === interstateId || c.id === driftId;
+    this.moving = c.id === driftId;
     this.name = c.name || "Custom";
     this.planets = (c.planets || []).slice(0, 4).map((p) => ({ ...makePlanet(p.type, p.path), ...p, path: { ...makePlanet(p.type, p.path).path, ...p.path } }));
     this.pad = { x: 0, z: 90, angle: -90, speed: 40, ...c.pad || {} };
@@ -190,6 +193,7 @@ var OrbitSystem = class {
     this.mode = "edit";
     this.needle = null;
     this.home = null;
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed) : null;
     this.flight = null;
     this.acc = 0;
     this.t = 0;
@@ -212,6 +216,7 @@ var OrbitSystem = class {
   /** Fire the rocket from the pad. */
   launch() {
     this.flight = this._newFlight();
+    this.interstate = this.highway ? new InterstateRun(this.moving, this.pad.speed) : null;
     this.home = this.isHome ? new HomeRun() : null;
     this.needle = this.isNeedle ? new NeedleRun(this.pad.x, this.pad.z) : null;
     this.mode = "flight";
@@ -237,7 +242,7 @@ var OrbitSystem = class {
   }
   /**
    * Advance the flight by dt seconds of real time (whole STEPs; the remainder carries over).
-   * Returns the events that happened: { type: 'ring', planet, ring, inward } | { type: 'crash', planet } | { type: 'lost' }.
+   * Returns the events that happened: { type: 'ring', planet, ring, inward } | { type: 'crash', planet } | { type: 'lost' | 'escaped' }.
    */
   step(dt) {
     const events = [];
@@ -260,11 +265,20 @@ var OrbitSystem = class {
             break;
           }
         }
+      } else if (this.interstate) {
+        const x = f.x, z = f.z, speed = Math.hypot(f.vx, f.vz);
+        f.substep(events);
+        this.interstate.advance(x, z, speed, f, BOUNDS);
+        if (this.interstate.escaped) {
+          f.done = "escaped";
+          events[events.length - 1].type = "escaped";
+        }
       } else f.substep(events);
       this.acc -= STEP;
     }
     this.t = f.t;
-    if (f.done) this.mode = f.done === "crash" ? "crashed" : "lost";
+    if (f.done === "escaped") this.mode = "arrived";
+    else if (f.done) this.mode = f.done === "crash" ? "crashed" : "lost";
     return events;
   }
   /** Planet positions now (edit mode shows t = 0, where the flight will begin). */
@@ -292,7 +306,7 @@ var OrbitSystem = class {
   }
   /**
    * The predicted path: from the pad in edit mode, from the rocket in flight (without thrust).
-   * Returns { points: [{x, z, t}], rings: [ring events ahead, with x/z/t], end: 'crash' | 'lost' | null }.
+   * Returns { points: [{x, z, t}], rings: [ring events ahead, with x/z/t], end: 'crash' | 'lost' | 'escaped' | null }.
    * `seconds` of flight; a point every `every` steps.
    */
   predict(seconds = 6, every = 6) {
@@ -301,7 +315,11 @@ var OrbitSystem = class {
     const n = Math.round(seconds / STEP);
     for (let k = 1; k <= n && !f.done; k++) {
       ev.length = 0;
+      const x = f.x, z = f.z;
       f.substep(ev);
+      if (this.interstate && f.done === "lost" && Math.abs(boundaryAngle(x, z, f, BOUNDS)) <= exitHalfAngle) {
+        f.done = "escaped";
+      }
       for (const e of ev) if (e.type === "ring") rings.push(e);
       if (k % every === 0 || f.done) points.push({ x: f.x, z: f.z, t: f.t });
     }
@@ -553,6 +571,7 @@ PRESETS.push({
   }
 });
 PRESETS.push(homePreset);
+PRESETS.push(highwayPreset(false, makePlanet, setMass), highwayPreset(true, makePlanet, setMass));
 var DEFAULT_PRESET = PRESETS[0];
 
 // meridian/browser-hygiene.ts
@@ -1994,6 +2013,7 @@ var hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 var bind2 = (source, depth, invert = false) => ({ source, depth, invert });
 var FIELD = 0.94 / WORLD_RADIUS;
 var SCALES = {
+  highway: { name: "Gmaj7 / D6", root: 55, steps: [0, 2, 4, 5, 7, 9, 11], chords: roadChords },
   lydian: {
     name: "Cosmic Lydian",
     root: 60,
@@ -2204,6 +2224,7 @@ var MeridianOrbit = class {
       this.starGain.disconnect();
       this.planetSine = null;
     }
+    this.commonTone?.stop();
     this.engine?.dispose();
     this.ctx = null;
   }
@@ -2228,17 +2249,34 @@ var MeridianOrbit = class {
     sIn.connect(safety);
     safety.connect(ac.destination);
     this.recordingOutput = safety;
+    this.out = out;
+    // Keep the shared B3 on the same mute, limiter and recording path as the
+    // instruments. The latter recede together, including their delays and tails.
+    this.commonTone = ac.createOscillator();
+    this.commonTone.frequency.value = hz(roadChords[0][3]);
+    this.toneGain = ac.createGain();
+    this.toneGain.gain.value = 0;
+    this.commonTone.connect(this.toneGain).connect(out);
+    this.commonTone.start();
+    const mix = ac.createGain();
+    // The dense, sustained four-planet voicing has a DC offset. Roll it
+    // off below the lowest bass note. Zero cutoff passes other worlds through.
+    this.roadFilter = ac.createBiquadFilter();
+    this.roadFilter.type = "highpass";
+    this.roadFilter.frequency.value = 0;
+    this.roadFilter.Q.value = -3.01;
+    mix.connect(this.roadFilter).connect(out);
+    this.instrumentMix = mix;
     const tail = this.engine.analyser;
     tail.disconnect();
-    tail.connect(out);
-    this.out = out;
+    tail.connect(mix);
     this.planetSine = ac.createOscillator();
     this.planetGain = ac.createGain();
     this.planetGain.gain.value = 0;
     this.lastPlanetLevel = 0;
     this.lastPlanetNote = null;
     this.planetSine.connect(this.planetGain);
-    this.planetGain.connect(out);
+    this.planetGain.connect(mix);
     // Share the root with the proximity sine. Only a Bass Star brings out
     // these two harmonics, so its approach has a recognizable pitched swell.
     this.starOvertones = ac.createOscillator();
@@ -2249,7 +2287,7 @@ var MeridianOrbit = class {
     this.starGain.gain.value = 0;
     this.lastStarLevel = 0;
     this.starOvertones.connect(this.starGain);
-    this.starGain.connect(out);
+    this.starGain.connect(mix);
     const startTime = ac.currentTime;
     this.planetSine.start(startTime);
     this.starOvertones.start(startTime);
@@ -2258,7 +2296,7 @@ var MeridianOrbit = class {
     const dry = ac.createGain();
     dry.gain.value = 1;
     bus.connect(dry);
-    dry.connect(out);
+    dry.connect(mix);
     const dSend = ac.createGain();
     dSend.gain.value = 0.22;
     bus.connect(dSend);
@@ -2278,7 +2316,7 @@ var MeridianOrbit = class {
     fb.connect(dl);
     mL.connect(dWet);
     mR.connect(dWet);
-    dWet.connect(out);
+    dWet.connect(mix);
     const rSend = ac.createGain();
     rSend.gain.value = 0.3;
     const conv = ac.createConvolver();
@@ -2286,7 +2324,7 @@ var MeridianOrbit = class {
     conv.buffer = impulse(ac);
     bus.connect(rSend);
     rSend.connect(conv);
-    conv.connect(out);
+    conv.connect(mix);
     dSend.connect(rSend);
     this.bus = bus;
     this.percussionBus = ac.createGain();
@@ -2375,6 +2413,7 @@ var MeridianOrbit = class {
     return this.origin + Math.ceil((now - this.origin) / g - 1e-9) * g;
   }
   chord(t = this.now(), chords = SCALES[this.scale].chords) {
+    if (this.scale === "highway") return roadChords[this.roadLobe ?? 0];
     const bar = this.mode === "flight" ? Math.max(0, this.position(t).bar) : 0;
     return chords[Math.floor(bar / 2) % chords.length];
   }
@@ -2386,7 +2425,9 @@ var MeridianOrbit = class {
   update(system, events = []) {
     if (!this.ctx) return;
     const now = this.now();
+    this.roadLobe = system.interstate?.lobe ?? 0;
     if (system.mode !== this.mode) this._modeChange(this.mode, system.mode, system);
+    this._escapeMix(system, now);
     for (const e of events) {
       if (e.type === "ring") this._ring(system, e);
       if (e.type === "gate") this._gate(e.number);
@@ -2398,6 +2439,24 @@ var MeridianOrbit = class {
     this._voices(system, now);
     this._expression(system);
     this._pump(system);
+  }
+  _escapeMix(system, now) {
+    const cutoff = system.interstate ? 16 : 0;
+    if (this.roadFilter.frequency.value !== cutoff) this.roadFilter.frequency.value = cutoff;
+    const approaching = system.interstate && (this.mode === "flight" || system.interstate.escaped);
+    const r = system.rocket;
+    const north = clamp3((-r.z - 48) / 74, 0, 1);
+    const corridor = clamp3((84 - Math.abs(r.x)) / 42, 0, 1);
+    const fade = approaching ? north * north * (3 - 2 * north) * corridor : 0;
+    const tone = approaching && this.mode === "flight" && this.scale === "highway" ? 0.027 + 0.064 * fade : 0;
+    if (fade !== this._fade) {
+      this.instrumentMix.gain.setTargetAtTime(1 - fade, now, 0.065);
+      this._fade = fade;
+    }
+    if (tone !== this._tone) {
+      this.toneGain.gain.setTargetAtTime(tone, now, system.interstate?.escaped ? 0.38 : 0.1);
+      this._tone = tone;
+    }
   }
   _modeChange(from, to, system) {
     if (this.homeCueBus && (to === "flight" || to === "edit")) {
@@ -2453,6 +2512,12 @@ var MeridianOrbit = class {
       if (this.mode === "flight" && system.planets[i]?.type === "bass") {
         const pulse = voyage ? 0.17 : 0.45;
         lv *= 1 - pulse + pulse * Math.exp(-3.2 * ph);
+      }
+      // The deep and plucked parts disappear before the held upper voices.
+      // Turning back toward the planets brings them back in the reverse order.
+      if (this._fade > 0) {
+        const end = [0.45, 0.62, 0.82, 1][i] ?? 1;
+        lv *= 1 - clamp3((this._fade - end + 0.4) / 0.4, 0, 1);
       }
       L.level = lv;
     });
@@ -2579,7 +2644,8 @@ var MeridianOrbit = class {
     if (type === "arp" && this._busy["arp" + e.planet] > when) return;
     const pos = system.planetPositions()[e.planet], pan = clamp3(pos.x / WORLD_RADIUS, -1, 1) * 0.7;
     const S = SCALES[this.scale], ch = this.chord(when);
-    const vel = 0.6 + 0.4 * (this._pullNorm || 0);
+    const highway = this.scale === "highway";
+    const vel = (0.6 + 0.4 * (this._pullNorm || 0)) * (highway ? 0.72 : 1);
     let notes = [];
     if (type === "giant") {
       const top = ch.slice(-3 - (e.ring === 0 ? 1 : 0)).map((m) => m + 12);
@@ -2592,7 +2658,8 @@ var MeridianOrbit = class {
       seq.forEach((m, j) => this._fm(when + j * s16, m, { modRatio: 2, index: 2, indexEnd: 0.3, indexTau: 0.06, attack: 2e-3, decay: 0.32, level: 0.56 * vel, cutoff: 5200, pan: pan + (j % 2 ? 0.15 : -0.15) }));
       this._busy["arp" + e.planet] = when + seq.length * s16;
     } else if (type === "chime") {
-      const steps = S.steps, deg = [9, 7, 5, 4][e.ring] ?? 4, m = S.root + 12 + steps[deg % steps.length] + 12 * Math.floor(deg / steps.length);
+      const steps = S.steps, deg = [9, 7, 5, 4][e.ring] ?? 4;
+      const m = highway ? ch[e.ring === 0 ? 3 : 2] + 12 : S.root + 12 + steps[deg % steps.length] + 12 * Math.floor(deg / steps.length);
       const chimeLevel = vel * 10 ** (-3 / 20);
       notes = [m];
       if (this.sound === "voyage-reed") {
@@ -2602,7 +2669,7 @@ var MeridianOrbit = class {
         this._fm(when, m + 12, { modRatio: 1, index: 0.3, indexEnd: 0, indexTau: 0.1, attack: 1e-3, decay: 0.9, level: 0.1 * chimeLevel, cutoff: 9e3, pan: -pan });
       }
     } else if (type === "bass") {
-      const root = ch[0] - 12 + (e.ring === 0 ? 7 : 0);
+      const root = highway ? ch[0] - (e.ring === 0 ? 0 : 12) : ch[0] - 12 + (e.ring === 0 ? 7 : 0);
       notes = [root];
       this._fm(when, root, { modRatio: 1, index: 1.35, indexEnd: 0.38, indexTau: 0.18, attack: 0.012, decay: 1.15, level: 0.56 * vel, cutoff: 1050, pan: pan * 0.3, glide: 2, drive: 0.5 });
     }
@@ -2684,6 +2751,8 @@ var MeridianOrbit = class {
     };
   }
   _hat(t, level, freq, pan) {
+    if (this._fade >= 0.25) return;
+    if (this._fade > 0) level *= 1 - this._fade * 4;
     this._noise(t, { type: "highpass", freq, q: 0.7, level, decay: 0.045, pan, dest: this.percussionBus });
   }
   _puff(t, side) {

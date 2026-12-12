@@ -1,3 +1,6 @@
+import { isHighwayTake } from "../game/interstate";
+import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
+import { drawExit } from "../game/interstate-view";
 import { homeGates, homePreset, gatePost } from "../game/home-course";
 import { gates } from "../game/needle";
 import { flightMovie, videoType } from "../game/flight-video";
@@ -26,6 +29,11 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
     f.planets.forEach(([x, z], i) => include(x, z, take.radii[i] || 0));
   }
 
+  const highway = isHighwayTake(take.name);
+  if (highway) {
+    include(-40, -BOUNDS);
+    include(40, -BOUNDS);
+  }
   const courseGates = take.name === homePreset.name ? homeGates : take.name === "Thread the Needle" ? gates : [];
   const arches = courseGates.map(g => ({left: gatePost(g,-1), right: gatePost(g,1), color:g.color}));
   arches.forEach(({left,right}) => { include(left.x,left.z); include(right.x,right.z); });
@@ -73,6 +81,7 @@ function makeChart(canvas: HTMLCanvasElement, take: FlightTake) {
       surface.globalAlpha = 1;
     });
     arches.forEach(({left,right,color}) => line(surface,left.x,left.z,right.x,right.z,color));
+    if (highway) drawExit(surface, X(0), Z(0), BOUNDS * scale, 2.4 * dpr);
     surface.drawImage(track, 0, 0);
     const x = mix(a.x, b.x), z = mix(a.z, b.z);
     line(surface, a.x, a.z, x, z, a.color);

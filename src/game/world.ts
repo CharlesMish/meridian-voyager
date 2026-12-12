@@ -1,4 +1,6 @@
-import { homePreset, homeGates, type HomeRun } from "./home-course";
+import { interstateId, readRecords, saveEscape, type InterstateRun } from "./interstate";
+import { makeExit } from "./interstate-view";
+import { homeGates, type HomeRun } from "./home-course";
 import { loadBest, saveBest, type NeedleRun } from "./needle";
 import { buildNeedleView } from "./needle-view";
 import { KEY_POS, arpRingMaterial, atmosphereMaterial, crystalGeometry, crystalMaterial, noteRingMaterial } from "./planet-materials";
@@ -57,6 +59,7 @@ import galacticDust from "../assets/galactic-dust.webp";
 import bassPhotosphere from "../assets/bass-photosphere.webp";
 import { FlightCapture, type FlightTake } from "./flight-take";
 import {
+  BOUNDS,
   MeridianOrbit,
   OrbitSystem,
   PLANET_TYPES,
@@ -75,6 +78,11 @@ const MARKER_MAX = 96;
 export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
+  road: null | {
+    moving: boolean; lobe: number; crossing: number | null; peak: number;
+    escaped: boolean; angle: number | null; aligned: boolean;
+    records: ReturnType<typeof readRecords>;
+  };
   needle: { next:number; score:number; best:number; missed:boolean; record:boolean } | null;
   home: { next:number; missSide:number } | null;
   mode: "edit" | "flight" | "crashed" | "lost" | "arrived";
@@ -118,6 +126,7 @@ type PlanetPath = {
 type Planet = { type: string; mass: number; radius: number; path: PlanetPath };
 
 type SystemLike = {
+  interstate: InterstateRun | null;
   isHome: boolean;
   home: HomeRun | null;
   isNeedle: boolean;
@@ -373,7 +382,10 @@ export class OrbitWorld {
   private elapsed = 0;
   private notes = 0;
   private selected: number | null = null;
-  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === homePreset.id);
+  private presetIndex = PRESETS.findIndex((p: {id: string}) => p.id === interstateId);
+  private exit!: ReturnType<typeof makeExit>;
+  private aligned = false;
+  private roadRecords = [readRecords(false), readRecords(true)];
   private homeView!: ReturnType<typeof buildNeedleView>;
   private needleView!: ReturnType<typeof buildNeedleView>;
   private needleBest: {speed:number;line:number[][]} | null = loadBest();
@@ -498,6 +510,8 @@ export class OrbitWorld {
     this.buildLights();
     this.buildStars();
     this.buildGround();
+    this.exit = makeExit(item => this.track(item), BOUNDS);
+    this.scene.add(this.exit.group);
     this.needleView = buildNeedleView(item => this.track(item));
     this.homeView = buildNeedleView(item => this.track(item), homeGates);
     this.scene.add(this.needleView.group, this.homeView.group);
@@ -548,7 +562,7 @@ export class OrbitWorld {
   }
 
   launch() {
-    if (this.system.mode === "flight" && (this.system.isNeedle || this.system.isHome)) {
+    if (this.system.mode === "flight" && (this.system.isNeedle || this.system.isHome || this.system.interstate)) {
       this.system.reset();
       this.sound.update(this.system, []);
     }
@@ -559,6 +573,7 @@ export class OrbitWorld {
     this.notes = 0;
     this.endPlanet = null;
     this.endName = null;
+    this.aligned = false;
     this.system.launch();
     this.needleRecord = false;
     if (this.system.isNeedle) {
@@ -630,7 +645,8 @@ export class OrbitWorld {
   }
 
   reset() {
-    this.clearCapture();    this.system.reset();
+    this.clearCapture();
+    this.system.reset();
     this.system.setThrust(0);
     if (this.system.isNeedle) this.needleView.setGhost(this.needleBest?.line ?? []);
     this.trail.length = 0;
@@ -645,6 +661,7 @@ export class OrbitWorld {
     if (!preset) return;
     this.clearCapture();
     this.system.load(preset);
+    this.aligned = false;
     if (this.system.isNeedle) this.needleView.setGhost(this.needleBest?.line ?? []);
     this.sound.setMusic(this.system.music);
     this.presetIndex = index;
@@ -1222,7 +1239,7 @@ export class OrbitWorld {
   private onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     void this.sound.start().catch(() => {});
-    if (this.system.mode !== "edit" || this.system.isNeedle || this.system.isHome) return;
+    if (this.system.mode !== "edit" || this.system.isNeedle || this.system.isHome || this.system.interstate) return;
     const picked = this.pick(event);
     if (picked.kind === "planet") this.select(picked.index);
     const y = picked.kind === "aim" ? 2.15 : picked.kind === "planet" ? this.planets[picked.index].root.position.y : 0;
@@ -1398,7 +1415,11 @@ export class OrbitWorld {
       this.syncScheduled(dt);
       this.sampleCapture();
       const showPreview = this.system.mode === "edit" || this.system.mode === "flight";
-      const preview = showPreview ? this.system.predict(6) : null;
+      const plottingRoad = this.system.interstate && this.system.mode === "edit";
+      const preview = showPreview ? this.system.predict(plottingRoad ? 8.3 : 6) : null;
+      this.aligned = preview?.end === "escaped";
+      this.exit.group.visible = !!this.system.interstate;
+      if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.updatePlanets(dt);
       this.updatePad();
       this.updateRocket(dt);
@@ -1415,7 +1436,11 @@ export class OrbitWorld {
       this.renderer.render(this.scene, this.camera);
       if (this.system.mode !== this.lastMode) {
         if (this.system.mode === "crashed" || this.system.mode === "lost" || this.system.mode === "arrived") {
-          if (this.lastMode === "flight") this.recordFlight();
+          const run = this.system.interstate;
+          if (run?.escaped) {
+            const index = Number(run.moving);
+            this.roadRecords[index] = saveEscape(run, this.system.t, this.roadRecords[index]);
+          } else if (!run && this.lastMode === "flight") this.recordFlight();
           this.endAt = this.elapsed;
           // Include the cadence and the final positions before offering the take.
           this.tailTimer = window.setTimeout(() => { void this.finishCapture(); }, 2400);
@@ -1424,7 +1449,7 @@ export class OrbitWorld {
         this.hudForce = true;
       }
       this.hudAcc += dt;
-      if (this.hudForce || this.hudAcc >= 0.12) this.pushHud();
+      if (this.hudForce || this.hudAcc >= (this.system.interstate && this.system.mode === "flight" ? 0.04 : 0.12)) this.pushHud();
     } catch (error) {
       if (!this.crashed) {
         this.crashed = true;
@@ -1879,8 +1904,18 @@ export class OrbitWorld {
     add(pad.x - 4, 0, pad.z - 4); add(pad.x + 4, 0, pad.z + 4); add(h.x, 2.5, h.z);
     grow(pad.x, pad.z); grow(h.x, h.z);
     if (this.system.mode !== "edit") { const r = this.system.rocket; add(r.x, 1.2, r.z); grow(r.x, r.z); }
+    if (this.system.interstate) {
+      for (const x of [-116, 116]) {
+        add(x, 1, 48);
+        grow(x, 48);
+      }
+      add(-38, 9, -BOUNDS);
+      add(38, 9, -BOUNDS);
+      grow(0, -BOUNDS + 30);
+    }
     this.fitCenter.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2 + 4);
     this.fitDir.set(portrait ? 0 : 0.42, portrait ? 0.9 : 0.62, portrait ? 0.44 : 0.66).normalize();
+    if (this.system.interstate) this.fitDir.set(0, portrait ? 1.3 : 0.97, 0.77).normalize();
     const cam = this.fitCam;
     const { top, bottom } = this.hudBounds(portrait), side = portrait ? 0.92 : 0.9;
     const W = Math.max(1, this.canvas.clientWidth), H = Math.max(1, this.canvas.clientHeight), shift = (top + bottom) / 2;
@@ -1935,7 +1970,13 @@ export class OrbitWorld {
       }
     }
     const blurb = this.presetIndex >= 0 ? PRESET_LIST[this.presetIndex]?.blurb ?? "" : "A custom four-voice system.";
+    const run = this.system.interstate;
     return {
+      road: run ? {
+        moving: run.moving, lobe: run.lobe, peak: run.peak, crossing: run.crossing,
+        escaped: run.escaped, angle: run.angle, aligned: this.aligned,
+        records: this.roadRecords[Number(run.moving)],
+      } : null,
       home: this.system.isHome ? { next: this.system.home?.next ?? 0, missSide: this.system.home?.recentMiss(this.system.t)?.side ?? 0 } : null,
       needle: this.system.isNeedle ? {next:this.system.needle?.next ?? 0, score:this.system.needle?.score ?? 0,
         best:this.needleBest?.speed ?? 0, missed:this.system.needle?.missed ?? false, record:this.needleRecord} : null,

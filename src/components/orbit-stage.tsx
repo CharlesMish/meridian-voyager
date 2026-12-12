@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
+import { interstateId, driftId } from "../game/interstate";
+import { EscapeResult, FlightStatus } from "./Interstate";
 import { homeGates } from "../game/home-course";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
-const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle", "Home"];
+const PRESET_SHORT = ["Heavy", "Poles", "Waltz", "Cascade", "Binary", "Tide", "Needle", "Home", "I-8", "Drift"];
 
 const SCALES = [
   ["lydian", "Cosmic Lydian"],
@@ -40,6 +42,7 @@ const CAMERA_LABEL: Record<HudSnapshot["camera"], string> = {
 };
 
 const INITIAL: HudSnapshot = {
+  road: null,
   needle: null,
   home: null,
   mode: "edit",
@@ -81,6 +84,8 @@ function formatPeriod(period: number) {
 
 export function OrbitStage() {
   const scannerRef = useRef<HTMLCanvasElement>(null);
+  const [cues, setCues] = useState(false);
+  const [mixOpen, setMixOpen] = useState(false);
   const [scanner, setScanner] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<OrbitWorld | null>(null);
@@ -172,10 +177,19 @@ export function OrbitStage() {
   const activeGate = hud.home && homeGates[hud.home.next];
   const followingGate = hud.home && homeGates[hud.home.next + 1];
   const typeInfo = TYPES.find((type) => type.id === hud.planet?.type);
-  const presets = PRESETS as { name: string; blurb: string }[];
+  const road = hud.road;
+  const presets = PRESETS as { id: string; name: string; blurb: string }[];
+  function selectPreset(index: number) {
+    setMixOpen(false);
+    world()?.loadPreset(index);
+  }
+  function launch() {
+    setMixOpen(false);
+    world()?.launch();
+  }
 
   return (
-    <main className="stage">
+    <main className={road ? "stage interstate" : "stage"}>
       {replayOpen && kept && <FlightReplay take={kept} onClose={() => openReplay(false)} />}
       <canvas ref={canvasRef} tabIndex={-1} aria-label="Orbital field" />
       <div className="vignette" />
@@ -191,10 +205,23 @@ export function OrbitStage() {
               <i /><i /><i /><i />
             </span>
             <div>
-              <p className="eyebrow">{hud.needle || hud.home ? "Slingshot course" : "Orbital slingshot"}</p>
+              <p className="eyebrow">{road ? "Orbital flight" : hud.needle || hud.home ? "Slingshot course" : "Orbital slingshot"}</p>
               <h1>Meridian Voyager</h1>
             </div>
           </div>
+          {road ? <>
+            {flying ? <div className="road-nav">
+              <button className="btn" onClick={() => world()?.reset()}>Plot</button>
+              <button className="btn" onClick={launch}>Retry</button>
+            </div> : <label className="world-switch">
+              <select aria-label="Choose world" value="" onChange={e => selectPreset(Number(e.target.value))}>
+                <option value="" disabled>Worlds</option>
+                {presets.map((preset, i) => <option key={preset.id} value={i}>{preset.name}</option>)}
+              </select>
+            </label>}
+            <button className="btn mix-toggle" aria-expanded={mixOpen} aria-controls="flight-mix"
+              onClick={() => setMixOpen(!mixOpen)}>{mixOpen ? "Close mix" : hud.muted ? "Sound off" : "Sound"}</button>
+          </> : <>
           <div className="modes" role="group" aria-label="Mode">
             <button type="button" className="btn" aria-pressed={editing} onClick={() => world()?.reset()}>
               Plot
@@ -218,7 +245,8 @@ export function OrbitStage() {
               </button>
             ))}
           </div>
-          <div className="music">
+          </>}
+          <div className="music" id="flight-mix" hidden={!!road && !mixOpen}>
             <button type="button" className="btn" aria-pressed={hud.muted} onClick={() => world()?.toggleMute()}>
               {hud.muted ? "Unmute" : "Mute"}
             </button>
@@ -246,6 +274,7 @@ export function OrbitStage() {
             <label className="field">
               <span>Key</span>
               <select aria-label="Key" value={hud.scale} onChange={(event) => world()?.setScale(event.target.value)}>
+                {road && <option value="highway">Gmaj7 / D6</option>}
                 {SCALES.map(([id, label]) => (
                   <option key={id} value={id}>{label}</option>
                 ))}
@@ -263,6 +292,7 @@ export function OrbitStage() {
         </header>
 
         <div className="mid">
+          {road && flying && <FlightStatus road={road} time={hud.time} cues={cues} harmony={hud.scale === "highway"} />}
           {hud.home && activeGate && !ended && <section className="course-panel" aria-label="Route progress">
             <strong>{editing ? "The Long Way Home" : (hud.home.next + 1) + " / 4 · " + activeGate.name}</strong>
             <span>{editing ? "Fly the four arches in order. The last brings the tune home." :
@@ -364,8 +394,8 @@ export function OrbitStage() {
 
           {ended ? (
             <div className="endcard" role="status">
-              <h2>{hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
-              {hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
+              <h2>{road?.escaped ? "Orbit broken" : road && hud.mode === "lost" ? "Wide of the exit" : hud.mode === "arrived" ? "Home again" : hud.needle?.score ? "Course clear" : hud.mode === "crashed" ? `Caught by ${hud.endName ?? "a planet"}` : "Drifted out of the field"}</h2>
+              {road ? <EscapeResult road={road} time={hud.time} /> : hud.home ? <p>{hud.mode === "arrived" ? "All four gates cleared." :
                 hud.home.next + " of 4 gates cleared. Next was " + homeGates[hud.home.next].name + "."}</p> : hud.needle ? <p>{hud.needle.score ? `Exit speed ${hud.needle.score.toFixed(1)} · Best ${hud.needle.best.toFixed(1)}` :
                 `${hud.needle.next} of 2 gates cleared. Relaunch for another pass.`}</p> : <p>
                 {hud.notes} {hud.notes === 1 ? "note" : "notes"} along the way.{" "}
@@ -381,8 +411,8 @@ export function OrbitStage() {
                   <button type="button" className="btn" disabled={!hud.takeReady || saving} onClick={keep}>
                     {saving ? "Keeping…" : !hud.takeReady ? "Finishing recording…" : kept ? "Replace kept flight" : "Keep this flight"}
                   </button>}
-                <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Relaunch</button>
-                <button type="button" className="btn" onClick={() => world()?.reset()}>{hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
+                <button type="button" className="btn btn-primary" onClick={launch}>Relaunch</button>
+                <button type="button" className="btn" onClick={() => world()?.reset()}>{road || hud.needle || hud.home ? "Course overview" : "Edit orbit"}</button>
               </div>
             </div>
           ) : null}
@@ -417,7 +447,19 @@ export function OrbitStage() {
               </button>
             </div>
           ) : null}
-          <div className="readout" aria-live="off">
+          {road && editing && <section className="road-intro">
+            <h2>Interstate 8</h2>
+            <p>{road.moving ? "The right pair drifts. Find a new line to the gold arc." : "Ride the figure eight. Escape through the gold arc."}</p>
+            {road.records.time != null && <small>Best escape {road.records.time.toFixed(2)} s · Peak {road.records.peak?.toFixed(1)}</small>}
+          </section>}
+          {road && editing && <div className="road-options">
+            <div role="group" aria-label="Planet motion">
+              <button className="btn" aria-pressed={!road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === interstateId))}>Fixed</button>
+              <button className="btn" aria-pressed={road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === driftId))}>Drift</button>
+            </div>
+            <label><input type="checkbox" checked={cues} onChange={e => setCues(e.target.checked)} /> Show timing cues</label>
+          </div>}
+          {(!road || flying) && <div className="readout" aria-live="off">
             <span ref={pipRef} className="pip" aria-hidden="true" />
             <div>
               <b>{hud.bar < 0 ? "—" : `${hud.bar + 1} · ${hud.beat + 1}`}</b>
@@ -435,12 +477,12 @@ export function OrbitStage() {
               <b>{hud.notes}</b>
               <span>Notes</span>
             </div>
-          </div>
+          </div>}
           <div className="dock">
             {editing ? (
-              <button type="button" className="btn btn-primary" onClick={() => world()?.launch()}>Launch</button>
+              <button type="button" className="btn btn-primary" onClick={launch}>Launch</button>
             ) : null}
-            {!editing ? (
+            {!editing && (!road || flying) ? (
               <button type="button" className="btn" onClick={() => world()?.cycleCamera()} aria-label={`Camera ${CAMERA_LABEL[hud.camera]}`}>
                 {CAMERA_LABEL[hud.camera]}
               </button>
@@ -457,11 +499,11 @@ export function OrbitStage() {
             </button>}
             {!flying && kept && <button type="button" className="btn" onClick={() => openReplay(true)}>Watch kept flight</button>}
             {!flying && keepMessage && <small className="keep-message" role="status">{keepMessage}</small>}
-            <p className="hint">
-              {editing
+            {(!road || !ended) && <p className="hint">
+              {road && editing ? "A / D steer · Space boosts" : editing
                 ? hud.blurb || "Drag a planet, or the arrow, then launch."
                 : "A/D or ←/→ to steer. Release to follow the dotted path. Space boosts. C changes camera."}
-            </p>
+            </p>}
           </div>
         </footer>
       </div>

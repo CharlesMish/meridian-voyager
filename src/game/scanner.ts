@@ -1,9 +1,10 @@
 import { BOUNDS, PLANET_TYPES } from "../vendor/meridian-orbit-kit.js";
+import { drawExit } from "./interstate-view";
 import { gates } from "./needle";
 import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
-type Forecast = {points: Point[]; rings: (Point & {planet: number})[]};
-type Field = {rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
+type Forecast = {end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
+type Field = {interstate: unknown; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
 export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0) {
   const width = canvas.clientWidth;
@@ -67,6 +68,13 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
       ctx.lineWidth = 3; ctx.strokeStyle = "#101526"; ctx.fillStyle = gate.color;
       ctx.strokeText(String(i+1), X(left.x), X(left.z)-3);
       ctx.fillText(String(i+1), X(left.x), X(left.z)-3);
+    }
+  }
+  if (field.interstate) {
+    const aligned = forecast.end === "escaped";
+    drawExit(ctx, center, center, BOUNDS * scale, Math.max(2, width * .017), aligned);
+    if (aligned || forecast.end === "lost") {
+      circle(forecast.points.at(-1)!, 3.2, aligned ? "#fffce8" : "#ff9a86", true);
     }
   }
   const r = field.rocket; ctx.save(); ctx.translate(X(r.x), X(r.z)); ctx.rotate(r.heading * Math.PI / 180);

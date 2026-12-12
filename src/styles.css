@@ -671,3 +671,111 @@ input[type="range"]::-moz-range-thumb {
 .course-panel small { color: #bac8ee; }
 .course-panel .btn { justify-self: start; margin-top: 2px; pointer-events: auto; }
 @media (max-height: 520px) { .course-panel { padding: 5px 10px; gap: 1px; } }
+
+/* Keep the middle of the figure eight clear, even when the camera banks. */
+.interstate {
+  --road-gold: #ffda94;
+  --road-glass: rgb(11 15 34 / 84%);
+}
+.interstate .hud { padding: max(18px, 2.2vmin); }
+.interstate .top { align-items: center; flex-wrap: nowrap; pointer-events: none; }
+.interstate .brand { margin-right: auto; }
+.interstate .mark { width: 39px; height: 39px; }
+.interstate .eyebrow, .road-label { color: #acaecc; }
+.interstate .music[hidden] { display: none; }
+.interstate .music {
+  position: absolute; right: 18px; top: 78px; z-index: 4;
+  background: #101428fa; border: 1px solid #3e425a; border-radius: 20px;
+  padding: 14px; width: min(320px, calc(100vw - 36px)); gap: 8px;
+  box-shadow: 0 12px 60px #040613a3; max-height: calc(100% - 100px); overflow-y: auto;
+}
+.interstate .music .field { flex: 1 1 100%; }
+.interstate .music .btn { flex: 1; padding-inline: 7px; }
+.interstate .music .tempo { max-width: 100%; }
+.interstate .btn, .world-switch select {
+  border: 1px solid #ffffff30; background: var(--road-glass); color: #edeefa;
+  padding-inline: 16px; border-radius: 99px; font-size: .9rem; white-space: nowrap;
+}
+.world-switch select { width: 108px; cursor: pointer; pointer-events: auto; }
+.interstate .btn:hover, .world-switch select:hover { background: #252743; }
+.interstate .btn[aria-pressed="true"] { background: #e6e7fc; color: #181933; }
+.interstate .btn-primary {
+  color: #251e14; border: none; background: var(--road-gold);
+  font-weight: 650; font-size: 1.04rem; height: 50px; min-width: 155px;
+  box-shadow: 0 0 26px #fcb46626;
+}
+.interstate .btn-primary:hover { background: #ffe9bf; }
+.interstate .bottom { align-items: center; }
+.interstate .bottom:not(.in-flight) { justify-content: space-between; }
+.road-intro h2 { font: 520 clamp(2.1rem, 4vw, 3.8rem)/1.08 var(--font-display); letter-spacing: -.045em; }
+.road-intro p { margin-top: 6px; font-size: .96rem; color: #d2d4e7; }
+.road-intro small { color: var(--road-gold); }
+.road-options, .road-nav { display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+.road-options { flex-direction: column; }
+.road-options [role="group"] { display: flex; background: var(--road-glass); border: 1px solid #ffffff29; border-radius: 30px; padding: 3px; }
+.road-options .btn { border: 0; min-width: 88px; height: 38px; }
+.road-options label { display: flex; align-items: center; gap: 8px; color: #d2d4e7; font-size: .9rem; cursor: pointer; }
+.road-options input { width: 16px; height: 16px; accent-color: var(--road-gold); }
+.interstate .readout span { color: #b0b5cd; }
+.interstate .scanner { width: clamp(150px, 24vmin, 240px); }
+.road-status {
+  position: absolute; right: 0; top: 0; text-align: right; padding: 12px 15px;
+  background: var(--road-glass); border-radius: 16px; border: 1px solid #ffffff24;
+  font-variant-numeric: tabular-nums; font-size: .94rem;
+}
+.road-label { font-size: .68rem; letter-spacing: .13em; text-transform: uppercase; }
+.road-chords { display: flex; justify-content: end; gap: 12px; font: 500 1.45rem/1.65 var(--font-display); }
+.road-chords b { color: #868da8; transition: color .15s; }
+.road-chords .sounding, .aligned, .road-cue strong { color: var(--road-gold); }
+.road-status small { display: block; color: #d9dcf0; }
+.road-cue { min-width: 197px; }
+.road-cue i.go { background: #fff9dc; box-shadow: 0 0 12px #ffda94; }
+.road-cue > div { margin: 6px 0; border-radius: 2px; height: 3px; background: #ffffff2e; }
+.road-cue i { display: block; height: 100%; transform-origin: right; background: var(--road-gold); }
+.escape-results { width: 100%; font-variant-numeric: tabular-nums; text-align: right; font-size: .92rem; }
+.escape-results th, .escape-results td { padding: 4px; font-weight: 500; }
+.escape-results th { color: #bbc2da; }
+.escape-results th:first-child { text-align: left; }
+.escape-results thead { border-bottom: 1px solid var(--color-line); }
+.escape-results td:last-child { color: var(--road-gold); }
+.interstate .endcard { background: #0d1226ed; max-height: 98%; overflow-y: auto; }
+.interstate .endcard h2 { font-size: 1.86rem; }
+@media (max-width: 930px) {
+  .interstate .hud { padding: 12px; }
+  .interstate .btn, .world-switch select { font-size: .8rem; padding-inline: 10px; }
+  .road-intro p { font-size: .87rem; }
+  .interstate .hint { display: none; }
+  .interstate .btn-primary { min-width: 124px; height: 44px; font-size: .95rem; }
+  .road-options .btn { min-width: 66px; }
+}
+@media (max-width: 720px) {
+  .interstate .top, .road-nav { gap: 5px; }
+  .interstate .brand { gap: 6px; }
+  .interstate .brand h1 { font-size: clamp(.92rem, 4vw, 1.15rem); }
+  .interstate .eyebrow, .interstate .mark { display: none; }
+  .world-switch select { width: 90px; }
+  .interstate .bottom:not(.in-flight) { justify-content: center; gap: 12px; }
+  .road-intro { width: 100%; text-align: center; }
+  .road-intro p { margin-top: 3px; }
+  .road-options { gap: 4px; }
+  .road-options label { font-size: .8rem; }
+  .road-status { font-size: .8rem; padding: 8px 9px; max-width: 49vw; }
+  .road-label { font-size: .6rem; letter-spacing: .08em; }
+  .road-cue { min-width: min(130px, 39vw); }
+  .road-cue strong { display: block; }
+  .road-chords { font-size: 1.1rem; }
+  .interstate .scanner { width: min(38vw, 172px); }
+  .interstate .bottom.in-flight { gap: 6px; }
+}
+@media (max-height: 530px) {
+  .interstate .hud { padding: 8px 12px; gap: 4px; }
+  .interstate .scanner { width: 112px; }
+  .interstate .scanner .btn { height: 32px; }
+  .road-intro h2 { font-size: 1.5rem; }
+  .road-intro p { font-size: .8rem; max-width: 250px; }
+  .road-intro { width: auto; }
+  .interstate .bottom:not(.in-flight) { justify-content: space-between; }
+  .interstate .music { top: 58px; max-height: calc(100% - 70px); }
+  .interstate .bottom .hint { display: none; }
+  .interstate .endcard { width: min(460px, 96vw); }
+}

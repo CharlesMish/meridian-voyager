@@ -2,9 +2,26 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
+## Interstate 8
+
+The experiment opens in **Fixed**. Launch and coast for one lap to trace the figure eight. Each circuit takes about 8.3 seconds. It is a free orbit, so tiny deviations eventually grow. In **Drift**, the Bass Star and Ringed Arp World move in small circles with opposite phases. A restart always returns them to the same places.
+
+Break the orbit through the gold arc at the top of the scanner. It spans 30 degrees. The dotted line shows the next six seconds if you let go. When the arc lights up and the display says **On course · coast**, release the turn. A pink dot at the field edge shows where you would miss. You can take any route to the arc.
+
+**Show timing cues** counts down one possible line from launch. It never steers for you. For a first escape, tap Space to boost on your first trip through the middle. The close pass on the right refills it. Hold D or Right on the return, boost again halfway through the turn, then let go.
+
+| Flight time in seconds | First boost | Hold right | Second boost | Release |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed | 1.90 | 6.85 | 7.25 | 7.60 |
+| Drift | 1.90 | 7.45 | 7.85 | 8.20 |
+
+The browser tracks three independent bests per layout for successful escapes. **Crossing** measures speed through the middle on your last northbound pass, within 20 units of the center. Circling back or taking a wide detour clears that reading. **Peak speed** and **Time** count even if you skip the middle.
+
+The default harmony follows the flight. The left loop plays Gmaj7 and the right plays D6, with D3, F♯3 and B3 held over G2 or D2. On the way out the beat drops away, the planet voices recede and a single B trails off. Turn back and the mix returns. **Sound** lets you switch percussion off, change the tempo or try other voices. Use **Keep this flight** to save a run and **Worlds** to revisit the other systems.
+
 ## The Long Way Home
 
-This demo opens on a short return flight. Clear Depart, Skim, Turn home and Arrive in order. Fly through each arch in the direction of the arrow on the scanner. The active gate is solid and the following one is dashed. A close miss flashes the post you clipped and plays a short tick on that side. You can circle back or retry immediately.
+Choose this world for a short return flight. Clear Depart, Skim, Turn home and Arrive in order. Fly through each arch in the direction of the arrow on the scanner. The active gate is solid and the following one is dashed. A close miss flashes the post you clipped and plays a short tick on that side. You can circle back or retry immediately.
 
 For a first clear, coast through the first two gates. As the Bass Star swings behind you, tap right for about a quarter second, then let go. For a faster line, start turning in before Skim. Each crossing plays one note. Reaching the broad arch by the pad completes the flight and plays the four notes together as a phrase. Choose **Keep this flight** after the cadence to save or export it.
 
