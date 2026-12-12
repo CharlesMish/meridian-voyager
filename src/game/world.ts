@@ -1,3 +1,5 @@
+import { Errand } from "./errand";
+import { makeMarket } from "./market";
 import { makeDiner } from "./diner";
 import { supperName, suppers, supperSlot, lastNight, nextSupperNight, openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
 import { makeExit, makeCoastRing } from "./interstate-view";
@@ -80,6 +82,7 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   road: null | {
+    trip: ReturnType<Errand["snapshot"]> | null; returning: boolean; served: boolean;
     supper: boolean; delivered: boolean; ordering: boolean; night: number; stamps: number;
     radius: number; forecastAngle: number | null; mintSpeed: number | null;
     extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; closeup: boolean; radio: boolean;
@@ -170,6 +173,8 @@ type SoundEvent = { type: string; planet?: number; ring?: number; when?: number 
 type SoundLike = {
   ctx?: AudioContext;
   recordingOutput?: AudioNode;
+  out: AudioNode;
+  _fm: (time:number,note:number,options:object)=>void;
   start: () => Promise<unknown>;
   update: (system: SystemLike, events: unknown[]) => void;
   setBpm: (n: number) => void;
@@ -401,9 +406,14 @@ export class OrbitWorld {
   private forecastAngle: number | null = null;
   private ordering = true;
   private stamps = 0;
-  private orderKey = "meridian.supper.card.v1";
+  private orderKey = "meridian.supper.delivery.v1";
   private lastNightChosen = 0;
   private delivered = false;
+  private trip: Errand | null = null;
+  private ferry: ReturnType<typeof makeMarket> | null = null;
+  private inTransit = false;
+  private touchLift = false;
+  private tripNote = 0;
   private aligned = false;
   private coast!: ReturnType<typeof makeCoastRing>;
   private forecastSpeed: number | null = null;
@@ -645,8 +655,72 @@ export class OrbitWorld {
     this.snapView = this.hudForce = true;
   }
 
+  visitMarket() {
+    const run = this.system.interstate;
+    if (!run?.supper || !run.escaped || this.inTransit) return;
+    if (this.trip?.phase === "done") return this.bringSupper();
+    this.ferry ??= makeMarket(item => this.track(item), this.diner.group);
+    this.trip ??= new Errand(run.night);
+    this.inTransit = true;
+    this.tripNote = 0;
+    this.onBlur();
+    this.canvas.focus({preventScroll:true});
+    void this.sound.start().catch(()=>{});
+    this.pushHud();
+  }
+
+  holdTrip(lift:boolean) { this.touchLift = lift; }
+
+  tripCommand(action: "pilot" | "back" | "retry") {
+    if (!this.inTransit || !this.trip) return;
+    const trip = this.trip;
+    this.onBlur();
+    if (action === "back") this.inTransit = false;
+    if (action === "pilot") trip.auto = !trip.auto;
+    if (action === "retry" || (trip.auto && action === "pilot")) trip.retry();
+    this.canvas.focus({preventScroll:true});
+    this.pushHud();
+  }
+
+  private flyErrand(dt:number) {
+    const e = this.trip!;
+    const held = (a:string,b:string) => Number(this.keys.has(a) || this.keys.has(b));
+    const steer = this.touchThrust + held("KeyD","ArrowRight") - held("KeyA","ArrowLeft");
+    const prev = e.phase;
+    e.step(dt,MathUtils.clamp(steer,-1,1),this.touchLift || this.keys.has("Space"));
+    if (prev !== e.phase) {
+      this.hudForce=true;
+      if (e.phase==="inbound" || e.phase==="miss") this.onBlur();
+    }
+    // Keep the escape recording intact including its coda. The pickup and
+    // landing use the same muted master after the outbound take has closed.
+    if (this.sound.ready && !this.capture && (prev!==e.phase || e.time>=this.tripNote)) {
+      const sound=this.sound;
+      const chord = e.phase==="loaded" ? [54,59,62,66] : e.phase==="parked" ? [43,50,59,66,71] :
+        e.phase==="miss" ? [54,50] : [];
+      this.tripNote=e.time+60/this.sound.bpm;
+      if(!chord.length && ["shop","approach","landing"].includes(e.phase)) {
+        const sequence = e.loaded ? [43,50,59,54,62,59,54,50] : [38,50,54,59,66,62,59,54];
+        chord.push(sequence[Math.floor(e.time*this.sound.bpm/60)%8]);
+      }
+      chord.forEach((pitch,i)=>sound._fm(sound.now()+.01+i*.089,pitch,{
+        index:.36,indexEnd:.08,attack:.035,decay:1.62,drive:.09,cutoff:1800,
+        level:chord.length===1 ? .076 : .114,pan:e.x*.045,dest:sound.out
+      }));
+    }
+    if (e.phase==="done") {
+      this.inTransit=false;
+      this.onBlur();
+      this.bringSupper();
+      return;
+    }
+    this.ferry!(this.renderer,e);
+    this.hudAcc+=dt;
+    if(this.hudForce || this.hudAcc>=.05) this.pushHud();
+  }
+
   bringSupper() {
-    if (!this.system.interstate?.supper || !this.system.interstate.escaped) return;
+    if (!this.system.interstate?.supper || !this.system.interstate.escaped || this.trip?.phase !== "done") return;
     this.delivered = !this.delivered;
     if (this.delivered) {
       this.stamps |= 1 << this.system.interstate.night;
@@ -734,6 +808,8 @@ export class OrbitWorld {
   }
 
   private clearCapture() {
+    this.trip = null;
+    this.inTransit = this.touchLift = false;
     window.clearTimeout(this.tailTimer);
     this.takeId++;
     this.capture?.cancel();
@@ -1316,6 +1392,16 @@ export class OrbitWorld {
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (this.showingReplay) return;
+    if (this.inTransit) {
+      if (event.code==="Escape") this.tripCommand("back");
+      if (event.code==="Space" && (event.target as HTMLElement)?.closest("button")) return;
+      if (["KeyA","KeyD","ArrowLeft","ArrowRight","Space"].includes(event.code)) {
+        event.preventDefault();
+        if(this.trip?.phase==="miss" && event.code==="Space" && !event.repeat) this.tripCommand("retry");
+        else this.keys.add(event.code);
+      }
+      return;
+    }
     if (this.ordering) {
       if (event.code === "Escape" || (!event.repeat && (event.code === "Enter" || event.code === "Space"))) {
         event.preventDefault();
@@ -1352,12 +1438,12 @@ export class OrbitWorld {
   private onBlur = () => {
     this.keys.clear();
     this.touchThrust = 0;
+    this.touchLift = false;
   };
 
   private onHide = () => {
     if (document.hidden) {
-      this.keys.clear();
-      this.touchThrust = 0;
+      this.onBlur();
     }
   };
 
@@ -1508,6 +1594,7 @@ export class OrbitWorld {
     const dt = Math.min(Math.max(this.timer.getDelta(), 0), 0.05);
     this.elapsed += dt;
     try {
+      if (this.inTransit) return this.flyErrand(document.hidden ? 0 : dt);
       this.applyThrust();
       const events = dt > 0 ? this.system.step(dt) : [];
       this.homeView.group.visible = this.system.isHome;
@@ -2001,7 +2088,7 @@ export class OrbitWorld {
       this.desiredLook.set(rocket.x * 0.55 + planet.x * 0.45, 1.1, rocket.z * 0.55 + planet.z * 0.45);
     }
     // In overview the picture is centred in the space between the top and bottom HUD; other cameras use the whole screen.
-    const shiftTarget = this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
+    const shiftTarget = this.delivered ? .17 : this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
     this.viewShift = this.snapView ? shiftTarget : damp(this.viewShift, shiftTarget, 3.2, dt);
     const cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
     const left = this.ordering && !stacked ? -Math.min(cw*.232, 292) : 0;
@@ -2114,8 +2201,8 @@ export class OrbitWorld {
     const head = document.querySelector(".hud .top")?.getBoundingClientRect();
     const foot = document.querySelector(".hud .bottom")?.getBoundingClientRect();
     const toNdc = (y: number) => 1 - (2 * (y - rect.top)) / Math.max(1, rect.height);
-    const top = head ? Math.min(0.8, toNdc(head.bottom) - 0.04) : portrait ? 0.4 : 0.66;
-    const bottom = foot ? Math.max(-0.85, toNdc(foot.top) + 0.03) : -0.74;
+    const top = head?.height ? Math.min(0.8, toNdc(head.bottom) - 0.04) : portrait ? 0.4 : 0.66;
+    const bottom = foot?.height ? Math.max(-0.85, toNdc(foot.top) + 0.03) : -0.74;
     this.hudCache = { t: this.elapsed, top, bottom };
     return this.hudCache;
   }
@@ -2141,6 +2228,7 @@ export class OrbitWorld {
     const run = this.system.interstate;
     return {
       road: run ? {
+        trip:this.inTransit ? this.trip!.snapshot() : null, returning:!!this.trip, served:this.trip?.phase==="done",
         supper: run.supper, delivered: this.delivered, mintSpeed: run.mintSpeed,
         ordering: this.ordering, stamps:this.stamps, night:run.night,
         radius: this.system.bounds, forecastAngle:this.forecastAngle,

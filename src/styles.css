@@ -1015,3 +1015,35 @@ input[type="range"]::-moz-range-thumb {
   .guest-check { animation: serve-check .48s ease-out; }
   @keyframes serve-check { from { translate:0 20px; opacity:0 } }
 }
+
+/* Dispatch and final approach */
+.trip-hud {position:absolute; inset:0; z-index:7; color:#fff5db; display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+  pointer-events:none; text-align:center; text-shadow:0 1px 8px #030314; padding:clamp(16px,4vh,46px) 10px max(env(safe-area-inset-bottom),3vh);
+  background:linear-gradient(#05071db3,transparent 27%,transparent 67%,#06091de0);}
+.trip-nav {position:absolute; inset:14px clamp(10px,2vw,30px) auto;display:flex;justify-content:space-between;}
+.trip-head > div:first-child {font:600 .76rem/1.45 system-ui; text-transform:uppercase; letter-spacing:.18em; color:#ffcc8b;}
+.trip-head h2 {font:560 clamp(1.65rem,4vw,3.4rem)/1.15 var(--font-display);letter-spacing:-.043em;margin:.06em 0 .18em;}
+.trip-hud button {pointer-events:auto;touch-action:none; user-select:none; -webkit-touch-callout:none; background:#0e182ede;}
+.trip-hud .btn-primary,.trip-hud button:active {background:#ffdc96;color:#24151b;}
+.trip-controls,.trip-gauges {display:flex;gap:.5rem;align-items:center;justify-content:center;}
+.trip-gauges {font-variant-numeric:tabular-nums;font-weight:600;font-size:clamp(.81rem,1.6vw,1.05rem);gap:1.25em;}
+.trip-gauges .hot {color:#ffa78a;}
+.trip-foot p {margin:.65rem auto;font-weight:550;line-height:1.4;color:#fff8eb;}
+.trip-pilot {border-color:#d0b187;color:#ffdc9a;}
+.beam-meter {height:5px; border-radius:4px; width:8rem; overflow:hidden;background:#5c6177;margin:.6rem auto;}
+.beam-meter i {display:block;background:#87ffdb;height:100%;}
+@media (max-width:760px) {
+  .trip-head {padding-top:42px}
+  .trip-controls {gap:4px}
+  .trip-hud .btn {padding:0 10px;font-size:clamp(11px,3.45vw,15px);min-height:42px}
+  .trip-foot p {max-width:32ch;font-size:.95rem;}
+}
+@media (max-height:520px) {
+  .trip-head {padding-top:0;}
+  .trip-head h2 {font-size:1.35rem;}
+  .trip-hud {padding:7px;}
+  .trip-head > div:first-child,.trip-gauges {font-size:.67rem;}
+  .trip-foot p {max-width:100%;font-size:.8rem;margin:.28rem auto;}
+  .trip-hud .btn {min-height:32px;height:34px; font-size:.8rem;}
+  .trip-nav {top:8px}
+}

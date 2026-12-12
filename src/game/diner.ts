@@ -191,61 +191,124 @@ export function makeDiner(own: Own) {
     g.setAttribute('color',new Float32BufferAttribute(rgb.splice(start),3));
     parent.add(new Mesh(g,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
   }
-  const ginger=0xf48d34, marmalade=0xc45023, white=0xfff3d6, pinkEar=0xffac86, chocolate=0x342038;
+  const ginger=0xfb963e, marmalade=0xca5223, white=0xfff3d6, pinkEar=0xffa189, chocolate=0x382036;
   const offset=xyz.length;
-  bulb(0,.258,0,.245,.319,.212,ginger,true);
-  bulb(.013,.214,.14,.159,.214,.094,white,true);
-  for (const s of [-1,1]) {
-    bulb(.135*s,.046,.103,.094,.073,.137,white,true);
-    for(const dx of [-.022,.022])bulb(.135*s+dx,.039,.238,.005,.016,.004,0xe8ba92);
+  function soft(x:number,y:number,z:number,w:number,h:number,d:number,c:number,lit=true,tilt=0) {
+    add(new SphereGeometry(1,24,16).scale(w,h,d).rotateZ(tilt),c,x,y,z,lit);
   }
-  // Striped tail, wrapped around the step.
-  const tail = new CatmullRomCurve3(Array.from({length:14}, (_,i)=>{
-    const t=i/13;
-    return new Vector3(-.205-.306*Math.sin(1.94*t),.1+.395*t*t+.035*Math.cos(t*6),.025+.125*t);
-  }));
-  const fur = new TubeGeometry(tail,48,.075,14);
+  function stroke(points:number[][],width:number,col:number) {
+    const path=new CatmullRomCurve3(points.map(([x,y,z])=>new Vector3(x,y,z)));
+    add(new TubeGeometry(path,14,width,6),col,0,0,0,false);
+  }
+  soft(0,.239,-.03,.247,.298,.21,ginger);
+  soft(0,.243,.125,.166,.213,.092,white);
+  for(const s of [-1,1]) {
+    soft(s*.169,.183,.106,.069,.15,.081,ginger,true,s*.062);
+    soft(s*.167,.083,.157,.065,.08,.067,white);
+    for(const i of [-1,0,1]) soft(s*.167+i*.049,.044,.193,.044,.049,.069-i*i*.014,white);
+    for(const i of [-1,1])soft(s*.167+i*.024,.032,.249,.003,.016,.005,0xd79d68);
+  }
+  add(new CylinderGeometry(.219,.217,.053,44),0x078886,0,.376,0);
+  for (const y of [.349,.401]) tube(0,y,0,.217,.006,0x4fe0c8);
+  add(new TorusGeometry(.021,.005,8,24),0xad612a,0,.346,.222);
+  soft(0,.307,.224,.047,.047,.036,0xffb430);
+  soft(0,.302,.224,.05,.005,.039,0xf49721);
+  soft(-.012,.324,.257,.012,.007,.005,0xfff6bb,false);
+  soft(0,.291,.258,.007,.007,.003,0x6d372e,false);
+  part(cat,offset);
+  // Move the tail from its base, leaving its mittens on the counter.
+  const swish=new Group();
+  swish.position.set(-.192,.092,.005);cat.add(swish);
+  const tail = new CatmullRomCurve3([[0,0,0],[-.19,.012,.06],[-.321,.103,.085],[-.337,.257,.052],[-.305,.364,.046],[-.327,.435,.04]].map(([x,y,z])=>new Vector3(x,y,z)));
+  const fur = new TubeGeometry(tail,48,.073,16);
   for (let i=0; i<48; i++) {
     const segment = new BufferGeometry();
-    const start = i*14*6;
+    const start = i*16*6;
     segment.setAttribute('position', fur.getAttribute('position'));
     segment.setAttribute('normal', fur.getAttribute('normal'));
-    segment.setIndex(Array.from(fur.index!.array.slice(start,start+14*6)));
-    add(segment, i>=39 ? white : i%14>=10 ? marmalade : ginger,0,0,0);
+    segment.setIndex(Array.from(fur.index!.array.slice(start,start+16*6)));
+    add(segment, i>=38 ? white : (i+3)%13>=9 ? marmalade : ginger,0,0,0);
   }
   fur.dispose();
   const tip=tail.getPoint(1);
-  bulb(tip.x,tip.y,tip.z,.075,.075,.075,white,true);
-  add(new TorusGeometry(.206,.024,8,28).rotateX(Math.PI/2),0x148583,0,.398,0);
-  bulb(.012,.346,.212,.044,.044,.031,0xffbd48,true);
-  part(cat,offset);
-  for (const s of [-1,1]) {
-    add(new ConeGeometry(.149,.303,8).rotateZ(-s*.32),ginger,s*.19,.193,-.006,true);
-    add(new ConeGeometry(.092,.211,8).rotateZ(-s*.32),pinkEar,s*.203,.193,.042,false);
-  }
-  bulb(0,0,0,.305,.25,.252,ginger,true);
-  for(const s of [-1,1]){
-    bulb(.056*s,-.072,.217,.115,.098,.064,white,true);
-    bulb(.207*s,-.052,.178,.035,.016,.019,0xffad70);
-    for(let j=0;j<2;j++){
-      rod(.147*s,-.066-j*.024,.251,(.351-j*.032)*s,-.046-j*.073,.263,.0044,white);
-      bulb(.18*s,.102-j*.044,.183,.062,.012,.014,marmalade,true);
+  soft(tip.x,tip.y,tip.z,.073,.073,.073,white);
+  part(swish,offset);
+  // Rounded shells with inset pink velvet and little cream tufts.
+  const ears=[-1,1].map(s=>{
+    const ear=new Group();ear.position.set(.191*s,.143,-.04);head.add(ear);
+    function shell(r:number,h:number,z:number,c:number) {
+      const g=new SphereGeometry(1,28,20), p=g.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const u=(p.getY(i)+1)*.5, taper=1.49-1.28*u;
+        p.setXYZ(i,p.getX(i)*r*taper+s*.076*u, u*h-.052,z+p.getZ(i)*r*.65*taper);
+      }
+      g.computeVertexNormals();add(g,c,0,0,0,c!==pinkEar);
     }
+    shell(.133,.295,0,ginger);shell(.091,.252,.046,pinkEar);
+    for(let i=0;i<3;i++)soft(.076*s,.048+i*.014,.077,.009,.042,.008,white,true,s*(.47+i*.28));
+    part(ear,offset);return ear;
+  });
+  // Paint the blaze and tabby stripes directly on the curved face so the
+  // markings follow her cheeks when she tips her head or leans into the bowl.
+  const faceGeo=new SphereGeometry(1,112,76), fp=faceGeo.attributes.position;
+  const faceColors:number[]=[];
+  const rim=new Color(0xffcc72), orange=new Color(ginger), stripe=new Color(marmalade), bib=new Color(white), blush=new Color(0xff8170);
+  for(let i=0;i<fp.count;i++){
+    const x=fp.getX(i),y=fp.getY(i),z=fp.getZ(i),a=Math.abs(x);
+    const cheek=1+.087*Math.exp(-((y+.29)**2)/.085);
+    fp.setXYZ(i,.317*x*cheek,.257*y,.254*z);
+    const c=orange.clone();
+    const blend=(v:number)=>Math.max(0,Math.min(1,v));
+    const m=Math.min(...[0,1].map(j=>{
+      const t=(y-(.53+j*.116))/(1-(.53+j*.116));
+      return (Math.abs(a-j*(.267-.117*t))-.061*Math.sqrt(Math.max(0,t*4.2))+.035*t*t)*16+Math.max(0,-t)*10;
+    }));
+    const tabby=Math.min(...[0,1].map(j=>
+      (Math.abs(y-.14+j*.16-(a-.61)*(.42-j*.2))-.075*(a-.53)*2.9)*24+Math.max(0,.61-a)*9));
+    c.lerp(stripe,blend(.5-Math.min(m,tabby)));
+    if(z>0){
+      const b=.063+.46*Math.max(0,.12-y)**1.46+.065*Math.cos(y*7)*y;
+      c.lerp(bib,blend((b-a)*25+.5)*blend((.38-y)*4.2));
+      c.lerp(blush,.69*Math.exp(-((a-.644)**2*61+(y+.195)**2*95)));
+    }
+    const key=.53+.55*Math.max(0,.12*x+.77*y+.58*z);
+    c.multiplyScalar(key);
+    c.lerp(rim,.36*Math.max(0,y-x*.3)**6);
+    faceColors.push(c.r,c.g,c.b);
   }
-  for(const s of [-1,0,1]) add(new SphereGeometry(1,14,9).scale(.024,.013,.084).rotateX(.81),
-    marmalade,.068*s,.195,.119,false);
-  bulb(0,-.039,.279,.032,.021,.019,0x8e4240);
-  rod(0,-.055,.278,0,-.079,.277,.005,chocolate);
-  for(const s of [-1,1]) {
-    rod(0,-.079,.278,.027*s,-.096,.28,.005,chocolate);
-    rod(.027*s,-.096,.28,.05*s,-.088,.281,.005,chocolate);
-  }
-  part(head,offset);
+  faceGeo.setAttribute('color',new Float32BufferAttribute(faceColors,3));
+  head.add(new Mesh(own(faceGeo),own(new MeshBasicMaterial({vertexColors:true,toneMapped:false}))));
   for(const s of [-1,1]){
-    bulb(s*.127,0,.222,.041,.052,.027,chocolate);
-    bulb(s*.127-.009,.018,.247,.012,.013,.006,white);
+    soft(.057*s,-.076,.221,.105,.077,.061,white);
+    for(let j=0;j<3;j++){
+      const y=-.069-j*.019;
+      stroke([[.133*s,y,.258],[.235*s,y+.006-j*.012,.28],[s*(.376-j*.016),y+.04-j*.035,.265]],.00245,white);
+      soft((.087+(j%2)*.018)*s,-.062-j*.014,.281-j*.001,.004,.004,.002,0xc78361,false);
+    }
+    stroke([[0,-.071,.286],[.014*s,-.088,.286],[.037*s,-.093,.284],[.062*s,-.081,.282]],.0044,chocolate);
+  }
+  soft(0,-.043,.281,.031,.018,.018,0xb54553);
+  soft(-.008,-.037,.297,.009,.004,.003,0xffb897,false);
+  stroke([[0,-.052,.285],[0,-.062,.285],[0,-.075,.286]],.004,chocolate);
+  part(head,offset);
+  // A pair of reflected diner lights in each eye and warm amber irises.
+  for(const s of [-1,1]){
+    const x=s*.134;
+    soft(x,0,.224,.059,.068,.03,chocolate,false);
+    soft(x,-.006,.231,.054,.057,.029,0xb26836,false);
+    soft(x,-.013,.234,.048,.047,.029,0xe49741,false);
+    soft(x,-.004,.241,.043,.052,.028,0x281c2c,false);
+    soft(x-.016,.021,.267,.014,.015,.004,0xfff9e9,false);
+    soft(x+.018,-.017,.267,.006,.006,.003,0xffcc87,false);
   }
   part(eyes,offset);
+  const shadow=(x:number,z:number,w:number,d:number)=>{
+    const m=new Mesh(own(new PlaneGeometry(w,d)),own(new MeshBasicMaterial({
+      color:0x3c1623,map:bloom,transparent:true,opacity:.5,depthWrite:false,toneMapped:false})));
+    m.rotation.x=-Math.PI/2;m.position.set(x,1.003,z);group.add(m);return m;
+  };
+  shadow(-4.05,2.055,1.13,.75);
+  const bowlShadow=shadow(-3.6,2.23,.94,.83);
   // Glazed saucer, stamped tin and a serving of stars for the return.
   const dish = new Group();
   group.add(dish);
@@ -360,6 +423,10 @@ export function makeDiner(own: Own) {
     head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite+.29*glance-(ordering ? .125 : 0);
     head.rotation.z=.07*Math.sin(t*1.2)+(ordering ? .15*(1-glance) : 0);
     eyes.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128);
+    swish.rotation.z=.14*Math.sin(t*1.86)+.065*bite;
+    swish.rotation.y=.18*Math.sin(t*2.1);
+    ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(.05+.13*bite+.28*Math.pow(Math.max(0,Math.cos(t*1.62+i*3.4)),32)));
+    bowlShadow.visible=delivered||ordering;
     wish.visible = ordering;
     if (ordering) {
       wish.position.set(-3.43,1.945+.025*Math.sin(t*2),2.12);

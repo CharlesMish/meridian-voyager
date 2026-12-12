@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
-import { interstateId, driftId, openIds } from "../game/interstate";
-import { GuestCheck, NightStrip, SupperServed } from "./Supper";
+import { suppers, interstateId, driftId, openIds } from "../game/interstate";
+import { MarketHUD, GuestCheck, NightStrip, SupperServed } from "./Supper";
 import { EscapeResult, FlightStatus } from "./Interstate";
 import { homeGates } from "../game/home-course";
+import { routes } from "../game/errand";
 import { PRESETS } from "@/vendor/meridian-orbit-kit.js";
 import { OrbitWorld, type HudSnapshot } from "@/game/world";
 
@@ -204,7 +205,8 @@ export function OrbitStage() {
         </div>
       ) : null}
       {road?.ordering && <GuestCheck road={road} accept={()=>world()?.showOrder(false)} />}
-      <div className="hud" hidden={road?.ordering}>
+      {road?.trip && <MarketHUD road={road} world={world()!} muted={hud.muted}/>}
+      <div className="hud" hidden={road?.ordering || !!road?.trip}>
         <header className="top">
           <div className="brand">
             <span className="mark" aria-hidden="true">
@@ -425,7 +427,9 @@ export function OrbitStage() {
                 The layout is still yours.
               </p>}
               {supper && road?.escaped && <button className="btn btn-primary bring-home" type="button"
-                onClick={() => world()?.bringSupper()}>Bring supper home</button>}
+                onClick={() => {setMixOpen(false);world()?.visitMarket()}}>
+                  {road.served ? "See Clementine" : road.returning ? "Resume delivery" : "Through the wormhole →"}
+                </button>}
               <div className="end-actions">
                 {hud.takeId !== keptId &&
                   <button type="button" className="btn" disabled={!hud.takeReady || saving} onClick={keep}>
@@ -471,13 +475,13 @@ export function OrbitStage() {
             diner={()=>world()?.reset()} next={()=>world()?.nextSupper()} />}
           {road && editing && <section className="road-intro">
             {supper ? <>
-              <div className="mile">Night {road.night+1} of 5 · Radius {road.radius}</div>
+              <div className="mile">Night {road.night+1} · {suppers[road.night].meal}</div>
               <div className="supper-title">
                 <h2>Supper Run</h2>
                 <button className="check-again" onClick={()=>{setMixOpen(false);world()?.showOrder(true)}}>Order</button>
               </div>
               <NightStrip road={road} choose={n=>world()?.setSupper(true,n)} />
-              <p>Ride gravity through the gold arc to the north.</p>
+              <p>North exit · Radius {road.radius} · {routes[road.night].name}</p>
               <p><b className="mint">Clean Break</b> · Coast from mint to gold.</p>
             </> : open ? <>
               <div className="mile">Interstate 8 · Local exit</div>

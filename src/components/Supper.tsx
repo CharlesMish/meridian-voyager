@@ -1,5 +1,5 @@
 import { suppers, nextSupperNight } from "../game/interstate";
-import type { HudSnapshot } from "../game/world";
+import type { HudSnapshot, OrbitWorld } from "../game/world";
 
 type Road = NonNullable<HudSnapshot["road"]>;
 
@@ -19,7 +19,7 @@ export function GuestCheck({road, accept}: {road:Road; accept:()=>void}) {
       <div className="check-head"><Paw/> Interstate 8 Diner <Paw/></div>
       <div className="check-line">Guest check <b>Nº 00{road.night+1}</b></div>
       <h1>Supper Run</h1>
-      <p>Clementine’s bowl is empty. The only pet shop still open is one wormhole away.</p>
+      <p>Clementine’s bowl is empty. Fly through the wormhole, pick up her tin and land back here.</p>
       <div className="check-order">
         <span>1 ×</span> <strong>{suppers[road.night].meal}</strong>
         <em>To go</em>
@@ -57,6 +57,51 @@ export function SupperServed({road, results, diner, next}: {
       <button className="btn btn-primary" onClick={complete ? diner : next}>
         {complete ? "Back to diner" : "Night " + (nextNight+1) + " →"}
       </button>
+    </div>
+  </section>;
+}
+
+export function MarketHUD({road,world,muted}:{road:Road;world:OrbitWorld;muted:boolean}) {
+  const e=road.trip!;
+  const shop=e.phase==="shop", ready=e.phase==="approach", down=ready||e.phase==="landing";
+  const missed=e.phase==="miss";
+  const meal=suppers[road.night].meal;
+  const title=shop ? meal : missed ? e.reason : e.phase==="loaded" ? "Supper aboard!" :
+    e.phase==="outbound" ? "Through the wormhole" : e.phase==="inbound" ? "Homeward bound" :
+    down ? "Interstate 8 Diner" : "Welcome home";
+  function pad(label:string,code:number) {
+    const press=(held:boolean)=>code===0 ? world.holdTrip(held) : world.setTouchThrust(held?code:0);
+    return <button type="button" className="btn" aria-label={label} tabIndex={-1} onPointerDown={ev=>{
+      ev.preventDefault();ev.currentTarget.setPointerCapture(ev.pointerId);press(true);
+    }} onLostPointerCapture={()=>press(false)} onContextMenu={ev=>ev.preventDefault()}>{label}</button>;
+  }
+  const hint=shop ? "Steer over the tin. Coast until the bar fills." : ready ?
+    "Steer left to begin. Hold Lift to slow down." :
+    !e.centered ? "Steer "+e.side+" toward the lit pad" : Math.abs(e.horizontal)>2.35 ?
+    "Ease off the turn" : !e.slow ? "Hold Lift to slow down" : "On target · Keep it gentle";
+  return <section className="trip-hud" aria-label="Supper delivery">
+    <div className="trip-nav">
+      <button className="btn" onClick={()=>world.tripCommand("back")}>Results</button>
+      <button className="btn" onClick={ev=>{world.toggleMute(); ev.currentTarget.blur();}}>{muted?"Unmute":"Mute"}</button>
+    </div>
+    <div className="trip-head">
+      <div>Night {road.night+1} · {e.loaded ? meal : "Fish market"}</div>
+      <h2 aria-live="polite">{title}</h2>
+      {shop && <div className="beam-meter"><i style={{width:e.lock*100+"%"}}/></div>}
+      {down && <div className="trip-gauges">
+        <span>Altitude {e.height.toFixed(1)}</span>
+        <span className={e.speed>e.limit ? "hot" : "mint"}>↓ {Math.max(0,e.speed).toFixed(2)} / {e.limit.toFixed(2)}</span>
+        {road.night>1 && <span>Wind {e.wind>0?"→":"←"} {Math.abs(e.wind).toFixed(1)}</span>}
+      </div>}
+    </div>
+    <div className="trip-foot">
+      {missed ? <p>{meal} is safe. Try the landing again.</p> :
+        shop||down ? <p>{e.auto ? "Autopilot is flying" : hint}</p> : null}
+      {(missed||shop||down) && <div className="trip-controls">
+        {missed ? <button className="btn btn-primary" onClick={()=>world.tripCommand("retry")}>Try landing again</button> :
+          !e.auto && <>{pad("← Left",-1)}{down && pad("Lift · Space",0)}{pad("Right →",1)}</>}
+        <button className="btn trip-pilot" aria-pressed={e.auto} onClick={()=>world.tripCommand("pilot")}>{e.auto ? "Take over":"Autopilot"}</button>
+      </div>}
     </div>
   </section>;
 }

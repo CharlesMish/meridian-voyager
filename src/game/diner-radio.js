@@ -14,7 +14,14 @@ export class DinerRadio {
     this.audio = audio;
     this.output = audio.ctx.createGain();
     this.output.gain.value = 0;
-    this.output.connect(audio.bus);
+    // Let the dry pluck carry the pitch. Only a little goes into the
+    // planet delay and reverb, especially important on the block chords.
+    this.output.connect(audio.instrumentMix ?? audio.bus);
+    if (audio.instrumentMix) {
+      const room = audio.ctx.createGain();
+      room.gain.value = .13;
+      this.output.connect(room).connect(audio.bus);
+    }
     this.level = 0;
   }
   update(system, now) {
@@ -41,13 +48,13 @@ export class DinerRadio {
       if (level && this.next >= now) {
         const note = roadChords[this.bar % 2][string];
         this.audio._fm(this.next, note, {
-          modRatio: 2, index: 1.7, indexEnd: .18, indexTau: .055,
-          decay: string ? 2.4 : 3.2, attack: .006, cutoff: 2600,
-          level: velocity*.24, pan: (string-1.5)*.18, dest: this.output,
+          modRatio: 1, index: .57, indexEnd: .12, indexTau: .083, drive: .085,
+          decay: string ? 1.86 : 2.65, attack: .012, cutoff: 2300,
+          level: velocity*.205, pan: (string-1.5)*.18, dest: this.output,
         });
         this.audio._fm(this.next+.007, note+12, {
-          modRatio: 1, index: .85, indexEnd: .05, indexTau: .16,
-          attack: .01, decay: 1.25, cutoff: 2000, level: velocity*.066,
+          modRatio: 1, index: .27, indexEnd: .04, indexTau: .1, drive: .08,
+          attack: .014, decay: .83, cutoff: 1800, level: velocity*.042,
           pan: (1.5-string)*.22, dest: this.output,
         });
       }

@@ -4,26 +4,33 @@ Fly a small rocket through four musical bodies. The route sets the order of the 
 
 ## Interstate 8 · The Open Road
 
-Start at the asteroid diner. **Ship** brings the camera around the little red courier. **Flight chart** shows the moving system. Launch from any view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. The diner is scenery and has no gravity or collision surface.
+Start at the asteroid diner. **Ship** brings the camera around the little red courier. **Flight chart** shows the moving system. Launch from any view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. During the outward flight the diner is scenery and has no gravity or collision surface.
 
 * **+10%** and **+15%** increase all four masses over Drift. The centers of their orbits and the launch point are 16% farther from the middle. The right pair still moves. Planet radii scale with the cube root of mass. Both masses use the same steering force. Each mass and distance has separate bests.
 * **Reserve** holds one extra boost. Skim within 65% of a radius above the surface to begin earning it. Within 10% earns a full charge. The faint part of the meter is provisional until you clear that planet’s inner ring. The usual boost gets spent first. When it is empty and the reserve is full, tap Space again after the burn ends.
 * **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. Peak speed, speed at the mint ring, speed at the gold arc and time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
 
-### Supper Run · Five Nights
+### Five Nights of Supper · Round trip
 
 Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Open Road** for the local exit at radius 145.
 
-Each night the shop is another five units away. Pick any night at the pad, aim north and cross the gold arc at any speed. Choose **Bring supper home** after an escape to fill the bowl and collect a paw stamp. Continue to the next unserved night or choose **Flight results** to save the flight. The card stays in this browser when local storage is available. Both masses count toward the same five suppers and keep separate records. The original Supper Run scores and replays belong to Night 1.
+Pick any night at the pad. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
 
-| Night | Order | Exit radius |
-| --- | --- | ---: |
-| 1 | Tuna in gravy | 185 |
-| 2 | Salmon pâté | 190 |
-| 3 | Trout in broth | 195 |
-| 4 | Ocean whitefish | 200 |
-| 5 | Sardine supper | 205 |
+1. **Reach the wormhole.** Fly north through the gold opening at any speed. The score and the kept musical flight end here. Select **Through the wormhole** to continue.
+2. **Pick up the tin.** At the market, steer with A/D, the arrow keys or the on-screen controls. Release a little early to let the ship coast. Stay above the tin until the beam fills. The tin clicks into a cradle under the cockpit for the return.
+3. **Land at the diner.** Start steering when ready. The pad brackets turn mint when you are lined up and moving slowly enough. Hold Space or Lift to brake your fall. Release to descend. The downward speed readout shows your speed and the maximum for touchdown. Sideways speed must also be at most 2.35. A miss restarts just the approach with supper still aboard.
+4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Flight results** to keep the outward flight. Five deliveries earn a five-star review.
+
+**Autopilot** can fly the pickup and landing using the same controls and limits. **Take over** hands the ship back to you. **Results** or Escape pauses this leg until you choose **Resume delivery**. Starting another flight leaves the unfinished delivery behind. Completed deliveries persist in this browser when local storage is available. This experiment has a separate card so a previous escape alone does not fill a bowl.
+
+| Night | Order | Exit radius | Pickup and approach |
+| --- | --- | ---: | --- |
+| 1 | Tuna in gravy | 185 | Stationary tin, calm landing |
+| 2 | Salmon pâté | 190 | Slow carousel |
+| 3 | Trout in broth | 195 | Longer rail, steady crosswind |
+| 4 | Ocean whitefish | 200 | Reversing wind |
+| 5 | Sardine supper | 205 | Fastest rail, narrowest pad, strongest wind |
 
 The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all five nights. The two-boost **First exit** line reaches the local arc only. Momentum matters because gravity can pull you back before you reach the wormhole.
 
