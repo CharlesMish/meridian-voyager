@@ -2,7 +2,7 @@
 
 Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
 
-## Interstate 8 · The Open Road
+## Interstate 8 · Supper Run
 
 Start at the asteroid diner. **Ship** brings the camera around the little red courier. **Flight chart** shows the moving system. Launch from any view. Steer with A/D or the arrows, tap Space for a half-second boost and press C to change camera. Leave through the gold arc at the north edge of the scanner at any speed. There are no required gates or laps. During the outward flight the diner is scenery and has no gravity or collision surface.
 
@@ -13,14 +13,14 @@ Start at the asteroid diner. **Ship** brings the camera around the little red co
 
 ### Eight Nights of Supper · Round trip
 
-Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Open Road** for the local exit at radius 145.
+Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Supper Run** in Worlds to come back from another course. The older Open Road layouts remain available to the replay engine.
 
 Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter, then **Board ship** to walk over to the rocket. Tap the scene or press Space to give her another scratch. Escape returns to the previous view. Launch always waits for you, and you can fly without visiting. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
 
-1. **Reach the wormhole.** Fly north through the gold opening at any speed. For an optional dessert, catch the pink packet just inside the rim, marked by a diamond on the scanner. The score and the kept musical flight end at the exit. Select **Through the wormhole** to continue.
+1. **Reach the wormhole.** Fly north through the gold opening at any speed. For an optional dessert, fly through the pink ring on your way out. Check **Flight chart** before launching. The diamond on the scanner marks the treat. The score and the kept musical flight end at the exit. Select **Through the wormhole** to continue.
 2. **Pick up the tin.** At the market, steer with A/D, the arrow keys or the on-screen controls. Release a little early to let the ship coast. Hold Space or **Hoist** while aligned. If you drift out of range, keep holding and steer back. Letting go slowly lowers the tin. The tin clicks into a cradle under the cockpit for the return.
 3. **Land at the diner.** Start steering when ready. The pad brackets turn mint when you are lined up and moving slowly enough. Hold Space or Lift to brake your fall. Release to descend. Both **Descent** and **Drift** should be mint at touchdown. The white line marks the limit on each gauge. Drift measures sideways motion relative to the pad. Tap the opposite direction to counter it. A miss restarts just the approach with supper still aboard.
-4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Results** to keep the outward flight. A pink dot on a stamp remembers dessert. Eight deliveries earn a five-star review.
+4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Results** to keep the outward flight. A pink dot on a stamp remembers dessert. Eight different suppers earn a five-star review and a downloadable postcard. Collect dessert on all eight nights for a second illustration. Both are available at the diner.
 
 **Autopilot** can fly the pickup and landing using the same controls and limits. **Take over** hands the ship back to you. **Results** or Escape pauses this leg until you choose **Resume delivery**. Starting another flight leaves the unfinished delivery behind. Completed deliveries persist in this browser when local storage is available. This experiment has a separate card so a previous escape alone does not fill a bowl.
 
@@ -35,13 +35,13 @@ Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter,
 | 7 | Seaside stew | 215 | A moving pad and a changing wind |
 | 8 | Midnight tuna | 220 | Match the quickest diner on the last shift |
 
-The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all eight nights. The two-boost **First exit** line reaches the local arc only. Momentum matters because gravity can pull you back before you reach the wormhole.
+The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all eight nights. Their standard line skips all the treats. The example detours in `tests/dessert-lines.mjs` reach each dessert and its wormhole on both masses. Momentum matters because gravity can pull you back before you reach the wormhole.
 
 The gold posts mark the scoring limits. Supper Run adds 1.25 units to each side of the original 30° opening to count a wingtip graze. The wormhole lip, scanner, forecast and scoring all use that same limit. A narrow miss shows which side you passed on and how far outside the post you crossed, in degrees around the field.
 
 Run `node scripts/five-nights-probe.mjs` to compare each distance and mass. It samples 1,020 short openings with up to two boosts and 243 variations on the three-boost line, changing five inputs independently by up to five frames at 60 Hz. The counts measure how these two routes respond to timing. Other lines can still work.
 
-### Clean Break
+### Optional bonus · Clean Break
 
 Fly inside the dashed mint ring. Set up your exit there, then finish your last burn and release the turn before crossing back out. Coast all the way through the gold arc for a Clean Break and a quiet closing chord. Any route and speed can qualify. The diner starts just outside the mint ring, so you have to enter it first.
 
@@ -51,7 +51,7 @@ A small diamond on the scanner marks where the predicted path crosses the mint r
 
 **Best clean exit** tracks the highest speed carried cleanly through the arc on each layout. Earlier records stay in the ordinary standings. Newly kept flights include the ring, result and recorded sound.
 
-**Timing cues** offers a two-boost **First exit** and a three-boost **Fast exit**. For Fast exit, tap Space, then on the second cue tap Space as you start holding Right. Tap Space again while holding the turn, then release Right. These are example inputs, in seconds from launch. The game never takes the controls.
+For **Fast exit** under Timing cues, tap Space, then on the second cue tap Space as you start holding Right. Tap Space again while holding the turn, then release Right. These are example inputs, in seconds from launch. The game never takes the controls.
 
 | Fast exit | Boost | Boost + hold right | Boost again | Release right |
 | --- | ---: | ---: | ---: | ---: |
@@ -68,7 +68,7 @@ Choose **Interstate 8** in Worlds for **Fixed**. Launch and coast for one lap to
 
 Break the orbit through the gold arc at the top of the scanner. It spans 30 degrees. The dotted line shows the next six seconds if you let go. When the arc lights up and the display says **On course · coast**, release the turn. A pink dot at the field edge shows where you would miss. You can take any route to the arc.
 
-**Show timing cues** counts down one possible line from launch, also available as **First exit** on The Open Road. It never steers for you. Tap Space to boost on your first trip through the middle. A close pass on the right refills it. Hold D or Right on the return, boost again during the turn, then let go.
+**Show timing cues** counts down one possible line from launch. It never steers for you. Tap Space to boost on your first trip through the middle. A close pass on the right refills it. Hold D or Right on the return, boost again during the turn, then let go.
 
 | Flight time in seconds | First boost | Hold right | Second boost | Release |
 | --- | ---: | ---: | ---: | ---: |

@@ -1,5 +1,5 @@
 import type { HudSnapshot } from "../game/world";
-import { chordNames, exitHalfAngle, exitLimit, missLabel, roadCues, fastCues, roadTarget } from "../game/interstate";
+import { desserts, chordNames, exitHalfAngle, exitLimit, missLabel, roadCues, fastCues, roadTarget } from "../game/interstate";
 
 type Road = NonNullable<HudSnapshot["road"]>;
 const speed = (value: number | null) => value == null ? "—" : value.toFixed(1);
@@ -24,12 +24,9 @@ export function EscapeResult({ road, time }: { road: Road; time: number }) {
     </>;
   }
   return <>
-    {!!road.extra && <div className="departure-note">
-      {!road.clean && <div>{road.phase === "boosted" ? "Boost was active beyond the mint ring."
-        : road.phase === "steered" ? "You steered beyond the mint ring."
-        : "Fly inside the mint ring to try a Clean Break."}</div>}
-      {records.cleanExit != null && <div className="mint">
-        {road.record ? "New best clean exit" : "Best clean exit"} · {speed(records.cleanExit)}
+    {!!road.extra && (road.clean || road.peak>=roadTarget) && <div className="departure-note">
+      {road.clean && <div className="mint" title="Coasted from the mint ring to the exit">
+        {road.record ? "New best clean exit" : "Clean Break"} · {speed(road.exitSpeed)}
       </div>}
       {road.peak >= roadTarget && <div className="peak-badge">130 &amp; out</div>}
     </div>}
@@ -71,10 +68,11 @@ function Departure({road, time}: {road: Road; time: number}) {
   if (road.supper && road.forecastAngle != null && Math.abs(road.forecastAngle)-exitLimit(road.radius) < Math.PI/18)
     return <strong className="off-course">Coast misses {missLabel(road.forecastAngle,road.radius)}</strong>;
   if (road.rejoin && road.steering) return <strong className="mint">Release for notes</strong>;
+  if (road.supper) return <span>{time<2.3 ? "Aim for the gold arc" : "Peak "+peak(road.peak)}</span>;
   if (road.phase === "coast") return <strong className="mint">Coasting outside</strong>;
   if (road.phase === "boosted" || road.phase === "steered") return <>
     <strong>{road.phase === "boosted" ? "Boost past ring" : "Turn past ring"}</strong>
-    <small>Re-enter mint to retry</small>
+
   </>;
   return <span>{time < 1.6 ? "Aim for the gold arc" : "Peak " + peak(road.peak)}</span>;
 }
@@ -87,7 +85,7 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
   const now = left <= 0.08;
   return <aside className="road-status">
     <div className="road-label">{road.extra ? (road.supper ? "Night "+(road.night+1)+" · "+road.radius+" · +" : "Open Road · +") + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
-    {road.supper && <small className="dessert">{road.treat ? "♥ Dessert aboard" : "◆ Bonus treat"}</small>}
+    {road.supper && <small className="dessert">{road.treat ? "♥ Dessert aboard" : "◆ "+desserts[road.night].lane}</small>}
     {harmony && <div className="road-chords">
       {chordNames.map((name, i) => <b key={name} className={road.lobe === i ? "sounding" : ""}>{name}</b>)}
     </div>}
@@ -108,8 +106,8 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
         </div>
       </div>
     </>}
-    {road.extra ? <small className={road.phase === "coast" ? "mint" : ""}>
+    {!road.supper && (road.extra ? <small className={road.phase === "coast" ? "mint" : ""}>
       {road.mintSpeed != null ? "At mint ring " + speed(road.mintSpeed) : "Coast from mint to gold"}
-    </small> : road.crossing != null && <small>Crossing {speed(road.crossing)}</small>}
+    </small> : road.crossing != null && <small>Crossing {speed(road.crossing)}</small>)}
   </aside>;
 }

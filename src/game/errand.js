@@ -25,6 +25,11 @@ export class Errand {
     this.lift=false;
     this.reason='';
   }
+  // Cargo is aboard before leaving the market. Only change the sky
+  // under cover of the return tunnel, including on landing retries.
+  get homeSky() {
+    return this.loaded && this.phase !== 'loaded';
+  }
   get wind() {
     return this.route.wind*(this.night < 3 ? 1 : Math.cos(this.dockTime*1.28));
   }

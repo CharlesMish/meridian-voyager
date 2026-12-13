@@ -930,9 +930,8 @@ export class OrbitWorld {
     if (!preset) return;
     this.clearCapture();
     const fromOpen = !!this.system.interstate?.extra;
-    const supper = this.system.interstate?.supper;
     this.system.load(preset);
-    if (supper && this.system.interstate?.extra) this.system.setSupper(true, this.lastNightChosen);
+    if (this.system.interstate?.extra) this.system.setSupper(true, this.lastNightChosen);
     this.ordering = false;
     this.delivered = false;
     if (fromOpen || this.system.interstate?.extra) this.snapView = true;

@@ -1,4 +1,4 @@
-import { suppers, nextSupperNight } from "../game/interstate";
+import { suppers, fullCard, nextSupperNight } from "../game/interstate";
 import type { HudSnapshot, OrbitWorld } from "../game/world";
 
 type Road = NonNullable<HudSnapshot["road"]>;
@@ -19,7 +19,7 @@ export function GuestCheck({road, accept}: {road:Road; accept:()=>void}) {
       <div className="check-head"><Paw/> Interstate 8 Diner <Paw/></div>
       <div className="check-line">Guest check <b>Night {road.night+1} of {suppers.length}</b></div>
       <h1>Supper Run</h1>
-      <p>Clementine’s bowl is empty. Fly through the wormhole, pick up her tin and land back here. The pink ring adds dessert.</p>
+      <p>Clementine’s bowl is empty. Fly through the wormhole, pick up her tin and land back here. Catch the pink treat on the way out for dessert.</p>
       <div className="check-order">
         <span>1 ×</span> <strong>{suppers[road.night].meal}</strong>
         <em>To go</em>
@@ -41,12 +41,15 @@ export function NightStrip({road, choose}: {road:Road; choose:(i:number)=>void})
   </div>;
 }
 
-export function SupperServed({road, results, diner, next, pet}: {
-  road:Road; pet:()=>void; results:()=>void; diner:()=>void; next:()=>void;
+export function SupperServed({road, results, diner, next, pet, card}: {
+  road:Road; card:()=>void; pet:()=>void; results:()=>void; diner:()=>void; next:()=>void;
 }) {
   const nextNight = nextSupperNight(road.stamps, road.night);
   const complete = nextNight < 0;
   return <section className="supper-served">
+    {complete && <button className="souvenir" onClick={card}>
+      ✦ {road.desserts===fullCard ? "Open dessert postcard" : "Open Clementine’s postcard"} ✦
+    </button>}
     {complete ? <div className="supper-stars" aria-hidden="true">
       {suppers.slice(0,5).map(({radius}, i) => <svg key={radius} viewBox="0 0 24 24" width="22" height="22" style={{animationDelay:(i*110)+"ms"}}>
         <path fill="currentColor" d="M12 1 15.3 8.1 23 9 17.25 14.4 18.8 22 12 18.2 5.2 22 6.75 14.4 1 9 8.7 8.1Z"/>

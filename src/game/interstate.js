@@ -17,6 +17,19 @@ export const suppers = [
   { radius: 215, meal: 'Seaside stew', color: 0xe55888, ink: '#ffa7c5' },
   { radius: 220, meal: 'Midnight tuna', color: 0x1e999d, ink: '#82eceb' },
 ];
+// Relative to the orbital center, with north toward negative Z. Each
+// packet can be reached on the way to a full escape at either mass.
+export const desserts = [
+  {x:-10, z:-111, r:10.5, lane:'North, left of center'},
+  {x:111, z:-21, r:10, lane:'East of the red star'},
+  {x:91, z:58, r:10, lane:'Southeast sweep'},
+  {x:32, z:-111, r:10, lane:'North, right of center'},
+  {x:65, z:-27, r:9, lane:'Beside the red star'},
+  {x:5, z:46, r:10, lane:'South of the crossing'},
+  {x:-61, z:-15, r:10, lane:'West of the giant'},
+  {x:79, z:-107, r:11, lane:'Northeast loop'},
+];
+export const fullCard = (1 << suppers.length) - 1;
 export const lastNight = suppers.length - 1;
 // Start just after the last delivery so a player can serve nights in any order.
 export function nextSupperNight(stamps, current = -1) {
@@ -165,8 +178,7 @@ export class InterstateRun {
     this.extra = extra;
     this.night = this.supper && validNight(night) ? night : 0;
     // A detour, never a gate. Fly through the pink ring on the way to supper.
-    this.snack = this.supper ? {x:[12,-15,24,-22,30,-25,34,-31][this.night],
-      z:25-suppers[this.night].radius, r:8.5} : null;
+    this.snack = this.supper ? desserts[this.night] : null;
     this.treat = false;
     this.slot = this.supper ? supperSlot(extra, this.night) : extra || Number(moving);
     this.moving = moving;

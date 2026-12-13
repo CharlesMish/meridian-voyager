@@ -1093,3 +1093,16 @@ input[type="range"]::-moz-range-thumb {
  .trip-controls .btn {padding:0 .46em;font-size:clamp(10px,3.25vw,13px)}
  .trip-controls {gap:3px;}
 }
+.souvenir {cursor:pointer; pointer-events:auto; display:block; margin:0 auto .48rem; padding:.4em .95em;
+  border-radius:2em; border:1px solid #ffda94; background:#111627e8;color:#ffda94;font-weight:600}
+.souvenir:hover {background:#363047}
+.postcard {position:fixed; margin:auto; background:none; max-width:96vw; max-height:98dvh; padding:0; border:0; color:#fff;}
+.postcard::backdrop {background:#05081ae8;}
+.postcard img {display:block;width:min(93vw,1100px,calc((96dvh - 70px)*1.538));margin:auto;border-radius:7px;}
+.postcard > div {display:flex;justify-content:center;align-items:center;gap:8px;margin-top:12px;}
+.postcard .btn {min-width:auto;min-height:38px;height:auto;padding:.75em 1.12em; font-size:clamp(.73rem,3vw,.95rem);text-decoration:none}
+.open-road .dock .btn.switch-run {font-size:clamp(.69rem,1.2vw,.91rem);white-space:normal;padding:5px 9px;}
+@media (max-height:560px) {
+  .souvenir {font-size:.78rem;margin-bottom:.25rem;}
+  .supper-served:has(.souvenir) .supper-stars {display:none}
+}

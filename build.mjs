@@ -46,7 +46,7 @@ await writeFile("dist/THIRD-PARTY.txt", licenses);
 const head = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07091a"><title>Meridian Voyager</title>`;
+<meta name="theme-color" content="#07091a"><title>Meridian Voyager · Supper Run</title>`;
 await writeFile("dist/index.html", head + `
 <link href="./assets/stage.css" rel="stylesheet"><link href="./assets/voyager.css" rel="stylesheet">
 </head><body><div id="root"></div><script defer src="./assets/voyager.js"></script></body></html>`);

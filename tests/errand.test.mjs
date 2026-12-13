@@ -111,3 +111,19 @@ test('a slip freezes the winch and rejoining the beam resumes it',()=>{
   e.step(.1,0,true);
   assert(e.lock>partial);
 });
+
+test('the market planet stays in the window until the return tunnel',()=>{
+  const e=new Errand(7);
+  e.auto=true;
+  runTo(e,'loaded',60);
+  assert(e.loaded);
+  for(let i=0;i<60;i++){
+    assert.equal(e.phase,'loaded');
+    assert(!e.homeSky);
+    e.step(1/60);
+  }
+  runTo(e,'inbound',60);
+  assert(e.homeSky);
+  runTo(e,'landing',60);
+  assert(e.homeSky);
+});

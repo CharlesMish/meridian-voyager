@@ -1,3 +1,4 @@
+import { trace } from './dessert-lines.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbitSystem, PRESETS, BOUNDS } from '../src/vendor/meridian-orbit-kit.js';
@@ -70,6 +71,7 @@ test('Fast exit reaches every shop on both masses at 30, 60 and 120 Hz', () => {
         s.step(1/rate);
       }
       assert(s.interstate.cleanBreak && prediction.cleanBreak);
+      assert(!s.interstate.treat,'standard exit line should miss the dessert');
       assert.equal(s.mode,'arrived');
       assert.equal(s.interstate.exitSpeed,prediction.exitSpeed);
       assert.equal(s.interstate.angle,prediction.exitAngle);
@@ -158,22 +160,16 @@ test('3D aperture, arc endpoints, post centers and chart ticks share the scoring
   }
 });
 
-test('each optional dessert can be collected in a successful escape at either mass',()=>{
-  for(const id of openIds) for(const n of suppers.keys()) {
-    const s=setup(n,id).launch();
-    assert(!s.interstate.treat);
-    const [first,on,third,off]=fastCues[s.extra].map(t=>Math.round(60*t));
-    // Move two burns and the release five frames earlier. The first
-    // burn and turn depend on which side of the exit has the treat.
-    const turn=on-(n%2 ? 0 : 5);
-    const burns=[first-(n===0 || n%2 ? 5 : 0),on-5,third-5];
-    for(let i=0;i<18*60 && s.mode==='flight';i++){
-      s.setThrust(i>=turn && i<off-5 ? 1:0);
-      if(burns.includes(i)) assert(s.boost());
-      s.step(1/60);
+test('each dessert needs an inland detour and is deliverable on both masses',()=>{
+  for (const id of openIds) for (const n of suppers.keys()) {
+    const s=setup(n,id);
+    const {x,z,r}=s.interstate.snack;
+    assert(Math.hypot(x,z)+r<s.bounds-60);
+    for(const rate of [60,120]){
+      trace(s,n,rate);
+      assert.equal(s.mode,'arrived',id+' night '+(n+1));
+      assert(s.interstate.treat);
+      assert(!s.reset().interstate.treat);
     }
-    assert.equal(s.mode,'arrived');
-    assert(s.interstate.treat);
-    assert(!s.reset().interstate.treat);
   }
 });

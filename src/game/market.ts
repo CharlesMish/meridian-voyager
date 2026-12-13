@@ -214,7 +214,7 @@ export function makeMarket(own:Own, diner:Group) {
     cam.left=-W/2;cam.right=W/2;cam.top=H/2;cam.bottom=-H/2;
     cam.position.set(0,12,48);cam.lookAt(0,3.35,0);cam.updateProjectionMatrix();
     const u=bg.uniforms;
-    u.clock.value=reduced?0:t;u.aspect.value=ratio;u.night.value=e.night*.71;u.home.value=e.loaded?1:0;
+    u.clock.value=reduced?0:t;u.aspect.value=ratio;u.night.value=e.night*.71;u.home.value=e.homeSky?1:0;
     u.hop.value=hop?1:0;
     shop.visible=pickup;home.visible=!hop&&!pickup;
     home.position.x=2.4+e.pad;
