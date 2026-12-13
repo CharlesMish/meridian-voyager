@@ -1,3 +1,4 @@
+import type { closingFrame } from "./closing";
 import {makeCourier,type Visit} from "./courier";
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, CanvasTexture, Color, ConeGeometry,
@@ -102,8 +103,10 @@ export function makeDiner(own: Own) {
   box(X,.52,-.54,9.34,.85,4.24,0x547581,.26);
   for (const y of [.25,.4,.55,.7,.85]) box(X,y,-.54,9.38,.055,4.29,y===.7?mint:chrome,.02,false);
   box(X,.95,-.54,9.56,.14,4.46,0xff8164,.055,false);
+  const windowStart=rgb.length;
   box(X,1.77,-.72,9.1,1.55,3.85,0xf0814b,.13,false);
   box(X,1.63,-.6,8.96,1.20,3.81,0xffbb68,0,false);
+  const windowEnd=rgb.length;
   box(X,1.16,-.38,8.92,.35,3.51,0x93434d);
   for (let i=0;i<=8;i++) {
     const x=-12.48+1.144*i;
@@ -143,7 +146,7 @@ export function makeDiner(own: Own) {
   // Roof pylon with a hand-lettered two-colour neon fascia.
   for(const x of [-10.7,-6.7]) rod(x,3.25,0,x,5.35,0,.067,dark);
   box(-8.7,4.62,0,7.37,2.03,.38,0x481f38,.18);
-  const neon=canvas(1536,448,p=>{
+  function fascia(closed:boolean) { return canvas(1536,448,p=>{
     p.lineCap='round';p.lineJoin='round';
     function tube(path:Path2D,c:string,w:number) {
       for(const [blur,width,color] of [[49,w*2,c],[21,w,c],[5,w*.53,'#fffbdb']] as const){
@@ -154,10 +157,18 @@ export function makeDiner(own: Own) {
     const back=new Path2D(); back.roundRect(9,21,1518,406,79);
     p.fillStyle='#1d2034';p.fill(back);
     const rim=new Path2D();rim.roundRect(34,40,1468,366,57);tube(rim,'#00d8cd',10);
+    if (closed) {
+      // Crescent and hand-bent neon tubes on the same pylon as DINER.
+      tube(new Path2D('M193 112 C90 113 76 286 196 321 Q285 339 321 236 C238 282 142 204 193 112Z M289 111 V179 M255 145 H323'),'#ffe093',11);
+      tube(new Path2D('M491 157 C467 104 368 122 368 222 S463 343 491 289 M558 133 V316 H659 M778 128 C691 128 691 319 778 319 C864 319 864 128 778 128 M1027 151 C974 101 892 141 916 192 C930 220 1038 218 1034 270 C1031 324 953 334 913 296 M1219 133 H1105 V316 H1219 M1110 219 H1204 M1294 316 V133 H1336 C1448 133 1448 316 1336 316Z'),'#ff5570',14);
+      return;
+    }
     const letters=new Path2D('M429 316 V133 H468 C578 133 578 316 468 316 Z M636 133 V316 M743 316 V133 L865 316 V133 M1084 133 H975 V316 H1084 M979 221 H1069 M1190 316 V133 H1261 C1349 133 1349 229 1261 229 H1190 M1251 229 L1329 316');
     tube(letters,'#ff344b',17);
     tube(new Path2D('M113 215 H283 Q273 302 231 302 H164 Q119 302 113 215 M280 230 C348 205 345 279 272 277 M99 325 H300 M170 177 C205 155 141 134 176 103 M226 177 C261 155 197 134 232 103'),'#ff9c32',10);
-  });
+  }); }
+  const neon=fascia(false);
+  let closedNeon:CanvasTexture|undefined;
   const signMat=own(new MeshBasicMaterial({map:neon,transparent:true,toneMapped:false}));
   const sign=new Mesh(own(new PlaneGeometry(7.44,2.18)),signMat);
   sign.position.set(-8.7,4.62,.202); group.add(sign);
@@ -179,6 +190,17 @@ export function makeDiner(own: Own) {
   rod(-1.13,.52,-3.27,-2.26,-.44,-3.27,.04,chrome);
   const badge=new Mesh(own(new PlaneGeometry(1.7,1.91)),own(new MeshBasicMaterial({map:shield,alphaTest:.4,toneMapped:false,side:DoubleSide})));
   badge.position.set(-1.1,3.4,-3.17);badge.rotation.y=.18;group.add(badge);
+  // A small lit OPEN placard behind the door glass. It goes dark at last call.
+  const placard=new Mesh(own(new PlaneGeometry(.57,.214)),own(new MeshBasicMaterial({
+    map:canvas(320,120,p=>{
+      p.fillStyle='#1c2036';p.beginPath();p.roundRect(1,1,318,118,25);p.fill();
+      p.strokeStyle='#a2fff1';p.lineWidth=5;p.beginPath();p.roundRect(8,8,304,104,21);p.stroke();
+      p.textAlign='center';p.font='bold 78px sans-serif';p.fillStyle='#fffad5';p.shadowColor='#ff3467';p.shadowBlur=12;
+      p.fillText('OPEN',160,88);
+    }),toneMapped:false,transparent:true,
+  })));
+  placard.position.set(door,1.86,1.906);
+  group.add(placard);
   // Clementine, watching the launch from the end of the counter.
   // Separate the pieces that move, keeping one draw call per moving part.
   const cat = new Group(), meal = new Group(), head = new Group(), eyes = new Group();
@@ -201,7 +223,18 @@ export function makeDiner(own: Own) {
     const path=new CatmullRomCurve3(points.map(([x,y,z])=>new Vector3(x,y,z)));
     add(new TubeGeometry(path,14,width,6),col,0,0,0,false);
   }
+  const jacket=new Group(), haunch=new Group();
+  group.add(jacket);cat.add(haunch);
+  jacket.position.set(-4.17,1.003,2.037);
+  // Folded flight jacket with a ribbed cuff and a line of gold topstitching.
+  box(0,.035,0,1.026,.086,.747,0x432e5b,.041);
+  box(-.012,.078,0,1.02,.065,.728,0x694771,.032);
+  box(-.19,.047,.361,.411,.073,.069,0x373555,.031);
+  for(let i=0;i<10;i++)box(-.358+i*.037,.048,.395,.01,.053,.007,0x685879);
+  for(let i=0;i<13;i++)box(.046+i*.034,.08,.365,.018,.006,.005,0xffc986,0,false);
+  part(jacket,offset);
   soft(0,.239,-.03,.247,.298,.21,ginger);
+  part(haunch,offset);
   // Her white bib wraps around both shoulders, leaving a buff saddle behind.
   soft(0,.243,.084,.223,.236,.137,white);
   for(const s of [-1,1]) {
@@ -337,10 +370,13 @@ export function makeDiner(own: Own) {
   disc(0,.155,0,.203,.008,0x12475c);
   for(let i=0;i<3;i++) bulb((i-1)*.114,.096, .24-(i===1?0:.024),.018,.018,.018,white);
   part(dish,offset);
+  const supper=new Group();
+  meal.add(supper);
   for(let j=0;j<23;j++){
     const a=j*2.4,r=.185*Math.sqrt(j/23);
     bulb(Math.cos(a)*r,.20-.20*r,Math.sin(a)*r,.053,.034,.046,[0xb95323,0xec9140,0xfec278][j%3],true);
   }
+  part(supper,offset);
   const tinPaint = own(new MeshBasicMaterial({toneMapped:false}));
   const tin = new Mesh(own(new CylinderGeometry(.145,.145,.25,40)),tinPaint);
   tin.position.set(.292,.127,-.268);
@@ -447,6 +483,18 @@ export function makeDiner(own: Own) {
   const geo=own(new BufferGeometry());
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('color',new Float32BufferAttribute(rgb,3));
+  const windows=geo.getAttribute('color');
+  const litWindows=rgb.slice(windowStart,windowEnd);
+  const nightTint=[.15,.12,.34];
+  let lastDim=0;
+  function dimWindows(dim:number) {
+    if (lastDim===dim) return;
+    for(let i=0;i<litWindows.length;i++)
+      windows.array[windowStart+i]=litWindows[i]*(1-dim*(1-nightTint[i%3]));
+    windows.addUpdateRange(windowStart,litWindows.length);
+    windows.needsUpdate=true;
+    lastDim=dim;
+  }
   group.add(new Mesh(geo,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
   const debris=new Group(); group.add(debris);
   const pebble=own(new IcosahedronGeometry(1,0)),pebbleMat=own(new MeshBasicMaterial({color:0x595377}));
@@ -462,14 +510,21 @@ export function makeDiner(own: Own) {
   const pilot=makeCourier(own);
   group.add(pilot.root);
   pilot.root.visible=false;
-  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0, visit:Visit|null=null, dessert=false) {
+  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0, visit:Visit|null=null, dessert=false, end:ReturnType<typeof closingFrame>|null=null) {
     const pet=pilot.pose(t,visit);
     boots.visible=pilot.root.visible && pilot.root.position.y<.42;
     if (boots.visible) {
       const {x,z}=pilot.root.position;
       boots.position.set(x,x< -2.38 ? .119 : .284,z);
     }
-    const bite = delivered && !visit ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
+    const curl=end?.curl??0, tuck=end?.tuck??0, hush=end?.hush??0;
+    const breath=.006*Math.sin(t*2.42)*curl;
+    jacket.visible=!!end;
+    cat.position.set(-4.03-.1*curl,1+(end ? .107 : 0),1.98+.054*curl);
+    cat.scale.set(1,1-.235*curl+breath,1);
+    haunch.position.set(-.17*curl,.02*curl,-.016*curl);
+    haunch.scale.set(1+.28*curl,1+breath,1+.08*curl);
+    const bite = end ? end.bite : delivered && !visit ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
     const glance = ordering ? Math.pow(.5-.5*Math.cos(t*1.67),4) : 0;
     cat.rotation.y = visit ? -.31 : (delivered || ordering ? .32 : .54) + .09*Math.sin(t*.71);
     // Lean out over the saucer. A simple pivot would bury her muzzle in the bell.
@@ -477,11 +532,24 @@ export function makeDiner(own: Own) {
     head.rotation.y=.48*bite+.34*glance;
     head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite+.29*glance-(ordering ? .125 : 0);
     head.rotation.z=(.15+.09*Math.sin((visit?.rub??0)*7.7))*pet+.07*Math.sin(t*1.2)+(ordering ? .15*(1-glance) : 0);
+    // Nose down to the white paws, with the chin resting just behind the tail.
+    head.position.x-=.07*curl;
+    head.position.y-=.26*tuck-breath;
+    head.position.z+=.115*curl;
+    head.rotation.z-=.29*curl;
+    head.rotation.y+=.21*curl;
+    head.rotation.x+=.158*tuck;
+    head.scale.y=1+.26*curl;
     eyes.scale.y=1-.94*Math.max(pet, Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128));
-    closed.visible=pet>.73;
+    eyes.scale.y*=1-.94*tuck;
+    closed.visible=pet>.73 || tuck>.64;
     eyes.visible=!closed.visible;
     swish.rotation.z=.28*pet*Math.sin(t*5)+.14*Math.sin(t*1.86)+.065*bite;
-    swish.rotation.y=.18*Math.sin(t*2.1);
+    swish.rotation.z*=1-curl;
+    swish.rotation.order="YXZ";
+    swish.rotation.x=1.39*curl;
+    swish.rotation.y=.18*Math.sin(t*2.1)*(1-curl)+1.23*curl;
+    swish.position.y=.092+.02*curl;
     ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(.05+.13*bite+.28*Math.pow(Math.max(0,Math.cos(t*1.62+i*3.4)),32)));
     bowlShadow.visible=delivered||ordering;
     wish.visible = ordering;
@@ -492,18 +560,26 @@ export function makeDiner(own: Own) {
     dish.visible=delivered || ordering;
     meal.visible=delivered;
     dessertDish.visible=delivered && dessert;
-    heart.visible=visit ? pet>.01 : delivered;
+    supper.position.y=-.14*tuck;
+    dessertDish.scale.y=1-.84*curl;
+    heart.visible=visit ? pet>.01 : delivered && hush<1;
     tinPaint.color.set(suppers[night].color);
     if (visit) {
       heart.position.set(-3.59,2.11+.069*Math.sin(4*t),2.25);
       love.scale.setScalar((.339+.023*Math.sin(7*t))*pet);
     } else if(delivered) {
       heart.position.set(-3.49,2.042+.065*Math.sin(3*t),2.06);
-      love.scale.setScalar(.269+.021*Math.sin(6*t));
+      heart.position.y+=hush*.14;
+      love.scale.setScalar((.269+.021*Math.sin(6*t))*(1-hush));
     }
     const flutter = Math.sin(3.4*t) + .4*Math.sin(13*t);
-    pink.material.opacity=.29+.035*flutter;
-    signMat.opacity = .976+.018*flutter;
+    const flip=end?.flip??0;
+    placard.material.opacity=1-hush;
+    dimWindows(.44*hush+.56*flip);
+    if (end) closedNeon??=fascia(true);
+    signMat.map=flip<.5 ? neon : closedNeon!;
+    pink.material.opacity=(.29+.035*flutter)*Math.abs(1-2*flip);
+    signMat.opacity = (.976+.018*flutter)*Math.abs(1-2*flip);
     beacon.material.opacity = .11+.88*Math.max(0,Math.cos(t*3.7))**12;
     debris.position.y=.17*Math.sin(t*.78);
     // The pilot climbs above the sign on departure. No scenery obscures

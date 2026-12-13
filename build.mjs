@@ -14,7 +14,7 @@ const replay = await build({
 function output(result, suffix) {
   return result.outputFiles.find(file => file.path.endsWith(suffix))?.text ?? "";
 }
-const notices = [];
+const notices = ["Meridian Voyager\n" + await readFile("LICENSE", "utf8")];
 for (const pkg of ["react", "react-dom", "scheduler", "three", "tailwindcss", "webm-muxer"]) {
   notices.push(pkg + "\n" + await readFile("node_modules/" + pkg + "/LICENSE", "utf8"));
 }

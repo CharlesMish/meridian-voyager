@@ -1,6 +1,14 @@
 # Meridian Voyager
 
-Fly a small rocket through four musical bodies. The route sets the order of the notes. A near pass can pull the ship around a planet, bring its voice forward in the mix and earn another burn.
+**[Play Meridian Voyager](https://meridianvoyager.cmish.dev/)** · A musical spaceflight game for one pilot and one hungry cat.
+
+Clementine lives at an asteroid diner on Interstate 8. The only pet shop still open is one wormhole away. Bring her supper for eight nights. Each planet pulls on your ship and plays a different instrument, so the route you fly writes the music you hear.
+
+![Clementine on the counter at her diner beside the courier rocket, under the neon sign](docs/diner.jpg)
+
+**First flight** — Choose **To the launchpad**, then **Launch**. Steer with **A / D** or the **arrow keys** and tap **Space** to boost. The dotted line shows where you’ll go if you let go. Aim for the gold opening at the top of the scanner. You can use **Autopilot** for pickup and landing.
+
+Your stamps and a kept flight live in this browser. You can download a replay, its audio, and your postcards. No account or external instrument is required.
 
 ## Interstate 8 · Supper Run
 
@@ -13,7 +21,7 @@ Start at the asteroid diner. **Ship** brings the camera around the little red co
 
 ### Eight Nights of Supper · Round trip
 
-Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Supper Run** in Worlds to come back from another course. The older Open Road layouts remain available to the replay engine.
+On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Supper Run** in Worlds to come back from another course. The older Open Road layouts remain available to the replay engine.
 
 Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter, then **Board ship** to walk over to the rocket. Tap the scene or press Space to give her another scratch. Escape returns to the previous view. Launch always waits for you, and you can fly without visiting. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
 
@@ -21,6 +29,8 @@ Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter,
 2. **Pick up the tin.** At the market, steer with A/D, the arrow keys or the on-screen controls. Release a little early to let the ship coast. Hold Space or **Hoist** while aligned. If you drift out of range, keep holding and steer back. Letting go slowly lowers the tin. The tin clicks into a cradle under the cockpit for the return.
 3. **Land at the diner.** Start steering when ready. The pad brackets turn mint when you are lined up and moving slowly enough. Hold Space or Lift to brake your fall. Release to descend. Both **Descent** and **Drift** should be mint at touchdown. The white line marks the limit on each gauge. Drift measures sideways motion relative to the pad. Tap the opposite direction to counter it. A miss restarts just the approach with supper still aboard.
 4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Results** to keep the outward flight. A pink dot on a stamp remembers dessert. Eight different suppers earn a five-star review and a downloadable postcard. Collect dessert on all eight nights for a second illustration. Both are available at the diner.
+
+**Closing time.** Complete your supper card to watch Clementine settle in for the night. Finishing the dessert card later plays a special reprise. If you already have a full card, choose **★ Postcard** or **★ Dessert postcard** at the diner and select **Watch ending**. Escape or **Skip to postcard** takes you straight to the souvenir. Reduced motion shows a still scene with a shorter musical sign-off.
 
 **Autopilot** can fly the pickup and landing using the same controls and limits. **Take over** hands the ship back to you. **Results** or Escape pauses this leg until you choose **Resume delivery**. Starting another flight leaves the unfinished delivery behind. Completed deliveries persist in this browser when local storage is available. This experiment has a separate card so a previous escape alone does not fill a bowl.
 
@@ -141,4 +151,8 @@ npm test
 node scripts/compare-maps.mjs
 ```
 
-The flight and synth code grew out of Charlie’s Grok project and Claude’s mix revision. The original Meridian instrument in the supplied orbit kit comes from [CharlesMish/meridian](https://github.com/CharlesMish/meridian/tree/0267c09). The [Kept Flight baseline](https://github.com/CharlesMish/meridian-voyager/tree/4b842f23fa30a09086903789917909ad7c5e60c0) preserves the earlier game and exports.
+## Credits and license
+
+Created by Charles Mish with help from ChatGPT, Claude and Grok. The flight engine grew from a musical orbit experiment built around Meridian, Charles’s synthesizer. The game includes the version it uses in [the orbit kit](src/vendor/meridian-orbit-kit.js). For a look inside the diner, see [the scene](src/game/diner.ts), [the radio](src/game/diner-radio.js) and [Clementine’s postcards](src/components/Postcard.tsx).
+
+The [MIT License](LICENSE) covers the original code, music, artwork and assets in this repository, including the bundled Meridian code. It applies to the material included here only. Dependencies retain their own licenses. The build collects license notices in `dist/THIRD-PARTY.txt` and embeds them in the offline game and exported replays.

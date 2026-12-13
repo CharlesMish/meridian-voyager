@@ -4,7 +4,7 @@ import { HomeRun, homeGates, homePreset } from "../game/home-course.js";
 import { courseId, NeedleRun } from "../game/needle.js";
 // @ts-nocheck
 /* eslint-disable */
-/* Meridian orbit kit. Sound by Meridian (github.com/CharlesMish/meridian, engine bundled unchanged) with an orbit, clock and pluck layer. Built from src/ by build.mjs. */
+/* Meridian orbit kit, adapted for Voyager. Includes a snapshot of Charles Mish’s Meridian synth engine. See LICENSE. */
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);

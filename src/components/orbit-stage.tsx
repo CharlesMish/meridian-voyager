@@ -204,10 +204,23 @@ export function OrbitStage() {
 
   return (
     <main className={open ? "stage interstate open-road" : road ? "stage interstate" : "stage"}>
-      {postcard && <Postcard special={special} close={()=>setPostcard(false)}/>}
+      {(postcard || road?.ending==="card") && <Postcard special={special}
+        close={()=>{setPostcard(false);world()?.closeEnding()}}
+        watch={()=>{setPostcard(false);setMixOpen(false);world()?.playEnding()}}/>}
       {replayOpen && kept && <FlightReplay take={kept} onClose={() => openReplay(false)} />}
       <canvas ref={canvasRef} tabIndex={-1} aria-label="Orbital field" />
       <div className="vignette" />
+      {road?.ending && road.ending!=="card" && <section className="last-call" aria-label="Closing time">
+        <div>
+          <button className="btn" onClick={()=>world()?.toggleMute()}>{hud.muted?"Unmute":"Mute"}</button>
+          <button className="btn" onClick={()=>world()?.skipEnding()}>Skip to postcard</button>
+        </div>
+        {road.ending==="caption" && <footer role="status">
+          <h2>Kitten accomplished!</h2>
+          <p>{special ? "Eight suppers, eight desserts." : "Eight suppers, eight happy nights."}</p>
+          <em>Love, Clementine</em>
+        </footer>}
+      </section>}
       {failed ? (
         <div className="boot-error">
           <p>{failed}</p>
@@ -222,7 +235,7 @@ export function OrbitStage() {
         </>}
         <button className="btn" onClick={()=>world()?.endVisit()}>{road.visit==="board" ? "Skip" : road.delivered ? "Back to supper" : "Back"}</button>
       </section>}
-      <div className="hud" hidden={road?.ordering || !!road?.trip || !!road?.visit}>
+      <div className="hud" hidden={road?.ordering || !!road?.trip || !!road?.visit || !!road?.ending}>
         <header className="top">
           <div className="brand">
             <span className="mark" aria-hidden="true">

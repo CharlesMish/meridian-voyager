@@ -1106,3 +1106,33 @@ input[type="range"]::-moz-range-thumb {
   .souvenir {font-size:.78rem;margin-bottom:.25rem;}
   .supper-served:has(.souvenir) .supper-stars {display:none}
 }
+
+.last-call { position:absolute;inset:0;pointer-events:none;color:#fff3d9; }
+.last-call > div {
+  position:absolute;right:max(env(safe-area-inset-right),16px);top:max(env(safe-area-inset-top),16px);
+  display:flex;gap:8px;pointer-events:auto;
+}
+.last-call .btn {font-size:.82rem;min-height:36px;padding:.65em 1.1em}
+.last-call footer {
+  position:absolute;inset:auto 0 0;text-align:center;
+  padding:6vh 0 max(4vh,env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,#050715d9 65%);text-shadow:0 2px 12px #030511;
+}
+.last-call h2 { font:600 clamp(1.6rem,min(6.8vw,6.4vh),4.6rem)/1.1 var(--font-display);letter-spacing:-.04em }
+.last-call p { margin:.48em 0 .16em;font-size:clamp(.85rem,2.1vh,1.5rem);color:#e8e6f2; }
+.last-call em {color:#ffbe91;font:italic 600 clamp(1.03rem,2.9vh,2rem)/1.25 var(--font-display)}
+@media (prefers-reduced-motion:no-preference) {
+  .last-call footer {animation:goodnight .8s ease-out both}
+  .postcard[open] {animation:goodnight .36s ease-out both}
+}
+@keyframes goodnight {from {opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (max-width:515px) {
+  .postcard > div {display:grid;grid-template-columns:1fr 1fr;}
+  .postcard img {width:min(92vw,calc((96dvh - 107px)*1.538))}
+  .postcard .btn {text-align:center; padding:.72em .55em}
+}
+@media(max-height:480px){
+  .last-call footer{padding-bottom:2vh}
+  .last-call h2{font-size:1.4rem}
+  .last-call p,.last-call em{font-size:.84rem;display:inline-block;margin:4px .36em;}
+}

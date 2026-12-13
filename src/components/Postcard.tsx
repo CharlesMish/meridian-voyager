@@ -130,10 +130,21 @@ function printCard(special:boolean) {
   // One saucer of the nightly special.
   fill('M403 571 H606 L576 645 H434Z',red);rect(397,565,215,20,paper,9);
   if(special){
-    oval(506,534,77,54,pink);oval(506,492,45,34,paper);
+    // Biscuit ears and a cherry, just like the sundae on the counter.
+    fill('M435 522 L441 463 Q480 483 485 511 M527 511 Q532 483 571 463 L577 522',gold);
+    oval(506,534,77,54,pink);
+    for(const x of [480,532])oval(x,537,5,7,ink);
+    for(const x of [459,553])oval(x,547,9,4,'#f86480');
+    line('M492 548 Q498 557 506 546 Q514 557 520 548',ink,4);
+    oval(506,545,5,3,ink);
+    // Place each candy on the cream, away from the cherry and eyes.
+    oval(506,494,43,21,white);oval(481,499,21,14,white);
+    oval(531,500,21,14,white);oval(503,482,28,15,white);
+    line('M476 497 l7 -4 M517 490 l6 4',red,5);
+    line('M495 490 l4 6 M534 498 l5 -3','#149b97',5);
+    line('M507 503 l7 -2 M486 481 l6 2','#f2ab30',5);
     oval(512,456,22,22,red);oval(504,448,6,6,paper);
     line('M516 439 Q525 400 556 412',ink,6);
-    for(let i=0;i<10;i++)oval(450+random()*100,524+random()*35,7,3,i%2?paper:red,i);
   }else{
     for(let i=0;i<38;i++)oval(429+random()*141,563-random()*25,15,11,i%2?'#b7562f':gold,i);
   }
@@ -151,7 +162,7 @@ function printCard(special:boolean) {
   return canvas.toDataURL('image/png');
 }
 
-export function Postcard({special,close}:{special:boolean;close:()=>void}) {
+export function Postcard({special,close,watch}:{special:boolean;close:()=>void;watch:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
   const [sweet,setSweet]=useState(special);
   const [picture,setPicture]=useState('');
@@ -165,6 +176,7 @@ export function Postcard({special,close}:{special:boolean;close:()=>void}) {
     onCancel={close} onKeyDown={e=>e.stopPropagation()}>
     <img alt={"Kitten accomplished! Clementine at the Interstate 8 diner with "+(sweet?"a crown and dessert":"her supper")} src={picture||undefined}/>
     <div>
+      <button className="btn" onClick={watch}>Watch ending</button>
       {special && <button className="btn" onClick={()=>setSweet(v=>!v)}>{sweet?"Supper card":"Dessert card"}</button>}
       <a className="btn btn-primary" download={sweet?"Clementine-Dessert.png":"Clementine-Supper.png"} href={picture}>Save PNG</a>
       <button className="btn" onClick={close}>Close</button>

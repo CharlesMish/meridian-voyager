@@ -25,7 +25,7 @@ export class DinerRadio {
     this.level = 0;
   }
   update(system, now) {
-    const active = !!system.interstate?.extra && system.radio && this.audio.scale === 'highway'
+    const active = !system.closing && !!system.interstate?.extra && system.radio && this.audio.scale === 'highway'
       && (system.mode === 'edit' || system.mode === 'flight');
     const r = system.rocket;
     const d = Math.hypot(r.x-system.pad.x, r.z-system.pad.z);
@@ -65,4 +65,38 @@ export class DinerRadio {
       this.next += ((this.index ? picking[this.index][0] : 8) - at) * beat;
     }
   }
+}
+
+// A short reprise of the two sides of Interstate 8, played once at closing.
+// Route straight to the muted master, outside the proximity and escape fades.
+export function goodnight(audio, sweet, still) {
+  const start = audio.now() + .04;
+  const bus = audio.ctx.createGain();
+  bus.connect(audio.out);
+  function pick(at, pitch, velocity, pan = 0, decay = 2.45) {
+    audio._fm(start + at, pitch, {
+      modRatio: 1, index: .54, indexEnd: .08, indexTau: .095, drive: .08,
+      attack: .018, decay, cutoff: 2050, level: velocity * .144, pan, dest: bus,
+    });
+  }
+  if (!still) {
+    for (const [i, chord] of roadChords.entries()) {
+      const time = .16 + i * 2.48;
+      [0, 1, 3, 2, 1, 3].forEach((n, j) =>
+        pick(time + [0,.31,.61,.96,1.5,1.86][j], chord[n], [.9,.55,.67,.48,.46,.4][j], (n-1.5)*.16));
+    }
+    pick(5.12, 62, .7, -.17);
+    pick(5.75, 59, .58, .22);
+    pick(6.4, 54, .5, -.12);
+    pick(7.25, 50, .41);
+  }
+  const end = still ? .08 : 7.74;
+  roadChords[0].forEach((pitch, i) => pick(end + i * .094, pitch, .88 - .1*i, (i-1.5)*.14, 3.75));
+  pick(end + .86, 67, .4, .16);
+  if (sweet) {
+    pick(end + 1.39, 71, .31, -.15);
+    pick(end + 1.73, 74, .21, .12);
+  }
+  // Fade already-scheduled notes too, even if skipped before the final chord.
+  return () => bus.gain.setTargetAtTime(0, audio.now(), .018);
 }

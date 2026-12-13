@@ -1,9 +1,11 @@
+import { closingFrame, closingDuration, stampOrder } from "./closing";
+import { goodnight } from "./diner-radio";
 import { type Visit, boardDuration } from "./courier";
 import { makeTreat } from "./treat";
 import { Errand } from "./errand";
 import { makeMarket } from "./market";
 import { makeDiner } from "./diner";
-import { supperName, suppers, supperSlot, lastNight, nextSupperNight, openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
+import { fullCard, supperName, suppers, supperSlot, lastNight, nextSupperNight, openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
 import { makeExit, makeCoastRing } from "./interstate-view";
 import { homeGates, type HomeRun } from "./home-course";
 import { loadBest, saveBest, type NeedleRun } from "./needle";
@@ -84,6 +86,7 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   road: null | {
+    ending: "playing"|"caption"|"card"|null;
     trip: ReturnType<Errand["snapshot"]> | null; returning: boolean; served: boolean;
     visit: "pet"|"board"|null; treat: boolean; desserts: number;
     supper: boolean; delivered: boolean; ordering: boolean; night: number; stamps: number;
@@ -142,6 +145,7 @@ type SystemLike = {
   bounds: number;
   setSupper: (enabled: boolean, night?:number) => void;
   radio: boolean;
+  closing?: boolean;
   speedGoal: boolean;
   usingReserve: boolean;
   isHome: boolean;
@@ -416,6 +420,10 @@ export class OrbitWorld {
   private orderKey = "meridian.supper.delivery.v1";
   private lastNightChosen = 0;
   private delivered = false;
+  private ending: { time:number; still:boolean; stop?:()=>void } | null = null;
+  private get closing() {
+    return this.ending && closingFrame(this.ending.time, this.ending.still);
+  }
   private trip: Errand | null = null;
   private ferry: ReturnType<typeof makeMarket> | null = null;
   private inTransit = false;
@@ -441,7 +449,7 @@ export class OrbitWorld {
   private ground!: Mesh;
   private snapView = true;
   private get docked() {
-    return this.delivered || this.showDiner && !!this.system.interstate?.extra && this.system.mode === "edit";
+    return !!this.ending || this.delivered || this.showDiner && !!this.system.interstate?.extra && this.system.mode === "edit";
   }
   private homeView!: ReturnType<typeof buildNeedleView>;
   private needleView!: ReturnType<typeof buildNeedleView>;
@@ -781,12 +789,49 @@ export class OrbitWorld {
     if (!this.system.interstate?.supper || !this.system.interstate.escaped || this.trip?.phase !== "done") return;
     this.delivered = !this.delivered;
     if (this.delivered) {
-      this.stamps |= 1 << this.system.interstate.night;
-      if (this.system.interstate.treat) this.desserts |= 1 << this.system.interstate.night;
+      const order = stampOrder(this.stamps, this.desserts, this.system.interstate.night, this.system.interstate.treat);
+      this.stamps = order.stamps;
+      this.desserts = order.desserts;
       this.saveCard();
+      if (order.ending) this.playEnding();
     }
     this.showDiner = this.snapView = this.hudForce = true;
     this.hudCache.t = -1;
+  }
+
+  playEnding() {
+    if (this.stamps !== fullCard || !this.system.interstate?.supper ||
+        (!this.delivered && this.system.mode !== "edit") || this.inTransit || this.visit) return;
+    this.ending?.stop?.();
+    const scene = { time:0, still:window.matchMedia("(prefers-reduced-motion: reduce)").matches };
+    this.ending = scene;
+    this.system.closing = true;
+    this.snapView = true;
+    this.onBlur();
+    this.canvas.focus({preventScroll:true});
+    this.pushHud();
+    void this.sound.start().then(() => {
+      if (this.ending === scene && scene.time < .5 && !this.capture)
+        this.ending.stop = goodnight(this.sound, this.desserts === fullCard, scene.still);
+    }).catch(()=>{});
+  }
+
+  skipEnding() {
+    if (!this.ending) return;
+    this.ending.stop?.();
+    this.ending.time = closingDuration;
+    this.pushHud();
+  }
+
+  closeEnding() {
+    if (!this.ending) return;
+    this.ending.stop?.();
+    this.ending = null;
+    this.system.closing = false;
+    this.snapView = true;
+    this.hudCache.t = -1;
+    this.onBlur();
+    this.pushHud();
   }
 
   inspectShip() {
@@ -867,6 +912,9 @@ export class OrbitWorld {
   }
 
   private clearCapture() {
+    this.ending?.stop?.();
+    this.ending = null;
+    this.system.closing = false;
     this.visit=null;
     this.trip = null;
     this.inTransit = this.touchLift = false;
@@ -1450,7 +1498,14 @@ export class OrbitWorld {
   };
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (this.showingReplay) return;
+    if (this.showingReplay || (event.target as HTMLElement)?.closest("dialog")) return;
+    if (this.ending) {
+      if (!event.repeat && event.code==="Escape" && !this.closing?.card) {
+        event.preventDefault();
+        this.skipEnding();
+      }
+      return;
+    }
     if (this.visit) {
       if (event.code==="Escape") this.endVisit();
       if ((event.target as HTMLElement)?.closest("button")) return;
@@ -1661,7 +1716,9 @@ export class OrbitWorld {
     this.raf = requestAnimationFrame(this.tick);
     this.timer.update();
     if (this.showingReplay) return;
-    const dt = Math.min(Math.max(this.timer.getDelta(), 0), 0.05);
+    const realDelta = Math.max(this.timer.getDelta(), 0);
+    if (this.ending && !document.hidden) this.ending.time += Math.min(realDelta, .5);
+    const dt = Math.min(realDelta, 0.05);
     this.elapsed += dt;
     try {
       if(this.visit) this.visitDiner(document.hidden ? 0 : dt);
@@ -1720,7 +1777,8 @@ export class OrbitWorld {
       if (this.diner.group.visible) {
         this.apronLight.position.set(this.system.pad.x + 2, 3.7, this.system.pad.z + 3.5);
         this.diner.group.position.set(this.system.pad.x, 0, this.system.pad.z);
-        this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered, this.ordering, road?.night ?? 0,this.visit,road?.treat);
+        this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered || !!this.ending, this.ordering,
+          road?.night ?? 0, this.visit, this.ending ? this.desserts === fullCard : road?.treat, this.closing);
       }
       if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.ground.visible = !this.docked;
@@ -2111,7 +2169,20 @@ export class OrbitWorld {
       this.camera.fov = 39;
       this.desiredLook.set(x - 5.6, .28, z);
       this.desiredPos.set(x - 5.6 + d * Math.sin(a), .28 + d * (.29 + .017 * Math.cos(this.elapsed * .33)), z + d * Math.cos(a));
-      if (this.visit) {
+      const end = this.closing;
+      if (end) {
+        // Move in on the sleepy face, then back out past the apron and the roof sign.
+        const width = this.camera.aspect;
+        const near = Math.max(2.35, 2.72 / width) * (1 - .24*end.curl);
+        const wide = Math.max(20, 27 / width) * (1 + .94*end.away);
+        const distance = near + (wide-near)*end.pull;
+        const yaw = .21 + .22*end.pull + .14*end.away;
+        this.desiredLook.set(x-3.88-.23*end.curl-1.66*end.pull, 1.43-.14*end.curl-.94*end.pull, z+2.12*(1-end.pull));
+        this.desiredPos.copy(this.desiredLook);
+        this.desiredPos.x += distance*Math.sin(yaw);
+        this.desiredPos.y += distance*(.16+.16*end.curl-.1*end.pull);
+        this.desiredPos.z += distance*Math.cos(yaw);
+      } else if (this.visit) {
         const b=this.visit.boarding??0;
         const pan=MathUtils.smoothstep(b,0,1.49);
         const d=Math.max(4.45,(this.delivered ? 4.62 : 4.11)/this.camera.aspect)+pan*5.1;
@@ -2166,14 +2237,14 @@ export class OrbitWorld {
       this.desiredLook.set(rocket.x * 0.55 + planet.x * 0.45, 1.1, rocket.z * 0.55 + planet.z * 0.45);
     }
     // In overview the picture is centred in the space between the top and bottom HUD; other cameras use the whole screen.
-    const shiftTarget = this.visit ? .11 : this.delivered ? .17 : this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
+    const shiftTarget = this.ending ? .18*this.closing!.away : this.visit ? .11 : this.delivered ? .17 : this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
     this.viewShift = this.snapView ? shiftTarget : damp(this.viewShift, shiftTarget, 3.2, dt);
     const cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
     const left = this.ordering && !stacked ? -Math.min(cw*.232, 292) : 0;
     if (left || Math.abs(this.viewShift) > 1e-3) this.camera.setViewOffset(cw, ch, left, (this.viewShift * ch) / 2, cw, ch);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
-    const k = leavingOnboard || this.snapView ? 1 : 1 - Math.exp(-dt * 3.15);
+    const k = leavingOnboard || this.snapView || this.ending ? 1 : 1 - Math.exp(-dt * 3.15);
     this.snapView = false;
     this.camPos.lerp(this.desiredPos, k);
     this.lookPos.lerp(this.desiredLook, k);
@@ -2304,8 +2375,10 @@ export class OrbitWorld {
     }
     const blurb = this.presetIndex >= 0 ? PRESET_LIST[this.presetIndex]?.blurb ?? "" : "A custom four-voice system.";
     const run = this.system.interstate;
+    const end = this.closing;
     return {
       road: run ? {
+        ending: !end ? null : end.card ? "card" : end.caption ? "caption" : "playing",
         trip:this.inTransit ? this.trip!.snapshot() : null, returning:!!this.trip, served:this.trip?.phase==="done",
         supper: run.supper, delivered: this.delivered, mintSpeed: run.mintSpeed,
         visit:this.visit ? (this.visit.boarding===null ? "pet" : "board") : null, treat:run.treat, desserts:this.desserts,
