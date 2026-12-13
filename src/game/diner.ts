@@ -1,3 +1,4 @@
+import {makeCourier,type Visit} from "./courier";
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
@@ -302,6 +303,14 @@ export function makeDiner(own: Own) {
     soft(x+.018,-.017,.267,.006,.006,.003,0xffcc87,false);
   }
   part(eyes,offset);
+  const closed=new Group();
+  head.add(closed);
+  for(const s of [-1,1]){
+    const x=.134*s;
+    stroke([[x-.049,.016,.249+s*.022],[x,.038,.264],[x+.049,.016,.249-s*.022]],.009,chocolate);
+  }
+  part(closed,offset);
+  closed.visible=false;
   const shadow=(x:number,z:number,w:number,d:number)=>{
     const m=new Mesh(own(new PlaneGeometry(w,d)),own(new MeshBasicMaterial({
       color:0x3c1623,map:bloom,transparent:true,opacity:.5,depthWrite:false,toneMapped:false})));
@@ -335,6 +344,27 @@ export function makeDiner(own: Own) {
   add(new ConeGeometry(.036,.049,3).rotateZ(-Math.PI/2),cream,.246,.134,-.133,false);
   bulb(.335,.138,-.117,.009,.009,.006,dark);
   part(meal,offset);
+  const dessertDish=new Group();
+  group.add(dessertDish);
+  dessertDish.position.set(-3.12,1.002,2.26);
+  add(new CylinderGeometry(.167,.121,.087,30),0xd53f63,0,.052,0);
+  tube(0,.097,0,.165,.012,cream);
+  // A rosy scoop with biscuit ears and a tiny face.
+  soft(0,.16,0,.148,.143,.143,0xffabb6);
+  for(const side of [-1,1]){
+    add(new ConeGeometry(.059,.132,5).rotateZ(-side*.32),0xffc46b,side*.093,.272,0);
+    soft(side*.05,.185,.135,.012,.018,.006,chocolate,false);
+    soft(side*.087,.163,.115,.021,.01,.006,0xff708e,false);
+    stroke([[0,.167,.145],[side*.019,.15,.146],[side*.032,.158,.143]],.004,chocolate);
+  }
+  soft(0,.172,.146,.013,.009,.005,0xb44b64,false);
+  for(let i=0;i<6;i++){
+    const a=tau*i/6;
+    bulb(.042*Math.cos(a),.30,.04*Math.sin(a),.034,.033,.033,white);
+  }
+  bulb(.006,.347,-.009,.042,.04,.042,0xee3650,true);
+  bulb(.019,.368,.021,.01,.009,.005,cream);
+  part(dessertDish,offset);
   // A little painted thought bubble. Its tail points at the real cat on the counter.
   const wish = new Sprite(own(new SpriteMaterial({transparent:true, depthWrite:false, toneMapped:false,
     map:canvas(256,256,p=>{
@@ -401,6 +431,12 @@ export function makeDiner(own: Own) {
     if(Math.abs(x)<2.65 || (Math.abs(x-door)<1.15 && z<3.64)) continue;
     add(new IcosahedronGeometry(.03+rand()**2*.19,0).scale(1.15,.64,1).rotateY(a),[0x856577,0x514761,0x9e7783][i%3],x,-.375,z);
   }
+  // A little lighted catwalk from the door to the pad.
+  box(-3.48,.032,2.79,4.8,.13,.95,0x384459,.04);
+  for(let i=0;i<15;i++){
+    box(-5.73+i*.32,.1,2.79,.302,.021,.89,0x566079,.009);
+    if(!(i%2))box(-5.73+i*.32,.114,3.19,.16,.013,.049,cream,.005);
+  }
   const geo=own(new BufferGeometry());
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('color',new Float32BufferAttribute(rgb,3));
@@ -413,17 +449,31 @@ export function makeDiner(own: Own) {
     m.position.set(cx+Math.cos(a)*(11+rand()*3),-2.5-rand()*4,Math.sin(a)*6);
     debris.add(m);
   }
-  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0) {
-    const bite = delivered ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
+  const boots=shadow(0,0,1.48,1.02);
+  boots.visible=false;
+  boots.material.opacity=.87;
+  const pilot=makeCourier(own);
+  group.add(pilot.root);
+  pilot.root.visible=false;
+  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0, visit:Visit|null=null, dessert=false) {
+    const pet=pilot.pose(t,visit);
+    boots.visible=pilot.root.visible && pilot.root.position.y<.42;
+    if (boots.visible) {
+      const {x,z}=pilot.root.position;
+      boots.position.set(x,x< -2.38 ? .119 : .284,z);
+    }
+    const bite = delivered && !visit ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
     const glance = ordering ? Math.pow(.5-.5*Math.cos(t*1.67),4) : 0;
-    cat.rotation.y = (delivered || ordering ? .32 : .54) + .09*Math.sin(t*.71);
+    cat.rotation.y = visit ? -.31 : (delivered || ordering ? .32 : .54) + .09*Math.sin(t*.71);
     // Lean out over the saucer. A simple pivot would bury her muzzle in the bell.
-    head.position.set(.124*bite,.59+.011*Math.sin(t*3.8)-.16*bite,.176*bite);
+    head.position.set(.124*bite-.04*pet,.59+.038*pet+.011*Math.sin(t*3.8)-.16*bite,.176*bite);
     head.rotation.y=.48*bite+.34*glance;
     head.rotation.x=.04+.062*Math.sin(t*1.6)+.62*bite+.29*glance-(ordering ? .125 : 0);
-    head.rotation.z=.07*Math.sin(t*1.2)+(ordering ? .15*(1-glance) : 0);
-    eyes.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128);
-    swish.rotation.z=.14*Math.sin(t*1.86)+.065*bite;
+    head.rotation.z=(.15+.09*Math.sin((visit?.rub??0)*7.7))*pet+.07*Math.sin(t*1.2)+(ordering ? .15*(1-glance) : 0);
+    eyes.scale.y=1-.94*Math.max(pet, Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128));
+    closed.visible=pet>.73;
+    eyes.visible=!closed.visible;
+    swish.rotation.z=.28*pet*Math.sin(t*5)+.14*Math.sin(t*1.86)+.065*bite;
     swish.rotation.y=.18*Math.sin(t*2.1);
     ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(.05+.13*bite+.28*Math.pow(Math.max(0,Math.cos(t*1.62+i*3.4)),32)));
     bowlShadow.visible=delivered||ordering;
@@ -433,9 +483,14 @@ export function makeDiner(own: Own) {
       wish.scale.setScalar(.49+.012*Math.sin(t*3));
     }
     dish.visible=delivered || ordering;
-    meal.visible=heart.visible=delivered;
+    meal.visible=delivered;
+    dessertDish.visible=delivered && dessert;
+    heart.visible=visit ? pet>.01 : delivered;
     tinPaint.color.set(suppers[night].color);
-    if(delivered) {
+    if (visit) {
+      heart.position.set(-3.59,2.11+.069*Math.sin(4*t),2.25);
+      love.scale.setScalar((.339+.023*Math.sin(7*t))*pet);
+    } else if(delivered) {
       heart.position.set(-3.49,2.042+.065*Math.sin(3*t),2.06);
       love.scale.setScalar(.269+.021*Math.sin(6*t));
     }

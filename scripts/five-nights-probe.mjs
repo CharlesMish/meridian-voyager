@@ -1,4 +1,4 @@
-// Equal controls for both masses on all five nights. Count each flight
+// Equal controls for both masses on every night. Count each flight
 // in the actual engine. This measures two lines, not player skill.
 import { OrbitSystem, PRESETS } from '../src/vendor/meridian-orbit-kit.js';
 import { fastCues, openIds, suppers } from '../src/game/interstate.js';

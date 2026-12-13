@@ -11,16 +11,16 @@ Start at the asteroid diner. **Ship** brings the camera around the little red co
 * **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. Peak speed, speed at the mint ring, speed at the gold arc and time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
 
-### Five Nights of Supper · Round trip
+### Eight Nights of Supper · Round trip
 
 Clementine’s bowl is empty. The only pet shop still open is one wormhole away. On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Open Road** for the local exit at radius 145.
 
-Pick any night at the pad. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
+Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter, then **Board ship** to walk over to the rocket. Tap the scene or press Space to give her another scratch. Escape returns to the previous view. Launch always waits for you, and you can fly without visiting. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
 
-1. **Reach the wormhole.** Fly north through the gold opening at any speed. The score and the kept musical flight end here. Select **Through the wormhole** to continue.
-2. **Pick up the tin.** At the market, steer with A/D, the arrow keys or the on-screen controls. Release a little early to let the ship coast. Stay above the tin until the beam fills. The tin clicks into a cradle under the cockpit for the return.
-3. **Land at the diner.** Start steering when ready. The pad brackets turn mint when you are lined up and moving slowly enough. Hold Space or Lift to brake your fall. Release to descend. The downward speed readout shows your speed and the maximum for touchdown. Sideways speed must also be at most 2.35. A miss restarts just the approach with supper still aboard.
-4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Flight results** to keep the outward flight. Five deliveries earn a five-star review.
+1. **Reach the wormhole.** Fly north through the gold opening at any speed. For an optional dessert, catch the pink packet just inside the rim, marked by a diamond on the scanner. The score and the kept musical flight end at the exit. Select **Through the wormhole** to continue.
+2. **Pick up the tin.** At the market, steer with A/D, the arrow keys or the on-screen controls. Release a little early to let the ship coast. Hold Space or **Hoist** while aligned. If you drift out of range, keep holding and steer back. Letting go slowly lowers the tin. The tin clicks into a cradle under the cockpit for the return.
+3. **Land at the diner.** Start steering when ready. The pad brackets turn mint when you are lined up and moving slowly enough. Hold Space or Lift to brake your fall. Release to descend. Both **Descent** and **Drift** should be mint at touchdown. The white line marks the limit on each gauge. Drift measures sideways motion relative to the pad. Tap the opposite direction to counter it. A miss restarts just the approach with supper still aboard.
+4. **Bring supper to Clementine.** A successful landing earns a paw stamp. Go on to the next unserved order or choose **Results** to keep the outward flight. A pink dot on a stamp remembers dessert. Eight deliveries earn a five-star review.
 
 **Autopilot** can fly the pickup and landing using the same controls and limits. **Take over** hands the ship back to you. **Results** or Escape pauses this leg until you choose **Resume delivery**. Starting another flight leaves the unfinished delivery behind. Completed deliveries persist in this browser when local storage is available. This experiment has a separate card so a previous escape alone does not fill a bowl.
 
@@ -30,9 +30,12 @@ Pick any night at the pad. Each night the exit moves five units farther away. Th
 | 2 | Salmon pâté | 190 | Slow carousel |
 | 3 | Trout in broth | 195 | Longer rail, steady crosswind |
 | 4 | Ocean whitefish | 200 | Reversing wind |
-| 5 | Sardine supper | 205 | Fastest rail, narrowest pad, strongest wind |
+| 5 | Sardine supper | 205 | Strongest wind and a narrow pad |
+| 6 | Mackerel mousse | 210 | The diner drifts in still air |
+| 7 | Seaside stew | 215 | A moving pad and a changing wind |
+| 8 | Midnight tuna | 220 | Match the quickest diner on the last shift |
 
-The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all five nights. The two-boost **First exit** line reaches the local arc only. Momentum matters because gravity can pull you back before you reach the wormhole.
+The ship, planets and boost rules stay the same. The **Fast exit** timing cues work on both masses for all eight nights. The two-boost **First exit** line reaches the local arc only. Momentum matters because gravity can pull you back before you reach the wormhole.
 
 The gold posts mark the scoring limits. Supper Run adds 1.25 units to each side of the original 30° opening to count a wingtip graze. The wormhole lip, scanner, forecast and scoring all use that same limit. A narrow miss shows which side you passed on and how far outside the post you crossed, in degrees around the field.
 

@@ -33,7 +33,7 @@ export function EscapeResult({ road, time }: { road: Road; time: number }) {
       </div>}
       {road.peak >= roadTarget && <div className="peak-badge">130 &amp; out</div>}
     </div>}
-    {road.supper && <small>Night {road.night+1} · Radius {road.radius}{Math.abs(road.angle ?? 0)>exitHalfAngle && " · Wingtip catch"}</small>}
+    {road.supper && <small>Night {road.night+1} · Radius {road.radius}{Math.abs(road.angle ?? 0)>exitHalfAngle && " · Wingtip catch"}{road.treat && <b className="dessert"> · Dessert aboard</b>}</small>}
     <table className="escape-results">
       <thead><tr><th>{road.extra ? "+" + road.extra + "%" : road.moving ? "Drift" : "Fixed"}</th><th>This flight</th><th>Best</th></tr></thead>
       <tbody>
@@ -87,6 +87,7 @@ export function FlightStatus({road, time, cues, harmony, target, fast}: {
   const now = left <= 0.08;
   return <aside className="road-status">
     <div className="road-label">{road.extra ? (road.supper ? "Night "+(road.night+1)+" · "+road.radius+" · +" : "Open Road · +") + road.extra + "%" : road.moving ? "Interstate 8 · Drift" : "Interstate 8"}</div>
+    {road.supper && <small className="dessert">{road.treat ? "♥ Dessert aboard" : "◆ Bonus treat"}</small>}
     {harmony && <div className="road-chords">
       {chordNames.map((name, i) => <b key={name} className={road.lobe === i ? "sounding" : ""}>{name}</b>)}
     </div>}

@@ -13,6 +13,9 @@ export const suppers = [
   { radius: 195, meal: 'Trout in broth', color: 0x14a699, ink: '#85ead6' },
   { radius: 200, meal: 'Ocean whitefish', color: 0x8171c9, ink: '#c3b4ff' },
   { radius: 205, meal: 'Sardine supper', color: 0xf59426, ink: '#ffd986' },
+  { radius: 210, meal: 'Mackerel mousse', color: 0x457cdd, ink: '#a6c8ff' },
+  { radius: 215, meal: 'Seaside stew', color: 0xe55888, ink: '#ffa7c5' },
+  { radius: 220, meal: 'Midnight tuna', color: 0x1e999d, ink: '#82eceb' },
 ];
 export const lastNight = suppers.length - 1;
 // Start just after the last delivery so a player can serve nights in any order.
@@ -161,6 +164,10 @@ export class InterstateRun {
     this.supper = !!extra && supper;
     this.extra = extra;
     this.night = this.supper && validNight(night) ? night : 0;
+    // A detour, never a gate. Fly through the pink ring on the way to supper.
+    this.snack = this.supper ? {x:[12,-15,24,-22,30,-25,34,-31][this.night],
+      z:25-suppers[this.night].radius, r:8.5} : null;
+    this.treat = false;
     this.slot = this.supper ? supperSlot(extra, this.night) : extra || Number(moving);
     this.moving = moving;
     this.peak = speed;
@@ -186,6 +193,12 @@ export class InterstateRun {
   }
 
   advance(x, z, speed, f, radius, burning = false) {
+    const packet = this.snack;
+    if (packet && !this.treat && Math.min(z,f.z)<=packet.z+packet.r) {
+      const dx=f.x-x, dz=f.z-z;
+      const u=Math.max(0, Math.min(1, ((packet.x-x)*dx+(packet.z-z)*dz)/(dx*dx+dz*dz || 1)));
+      this.treat=Math.hypot(x+u*dx-packet.x,z+u*dz-packet.z)<=packet.r;
+    }
     if (this.extra) {
       const next = coastPhase(this.phase, f, burning);
       if (next === 'inside') this.mintSpeed = null;

@@ -10,8 +10,9 @@ test('the diner suggests the next unserved night, wraps around and stops when fu
   assert.equal(nextSupperNight(0), 0);
   assert.equal(nextSupperNight(3), 2);
   assert.equal(nextSupperNight(0b01110, 1), 4);
-  assert.equal(nextSupperNight(0b11011, 3), 2);
-  assert.equal(nextSupperNight(0b11111, 4), -1);
+  assert.equal(nextSupperNight(0b11111011, 3), 2);
+  assert.equal(nextSupperNight(0b11111, 4), 5);
+  assert.equal(nextSupperNight(0b11111111, 7), -1);
 });
 
 function setup(night, id=openIds[0]) {
@@ -20,8 +21,8 @@ function setup(night, id=openIds[0]) {
   return s;
 }
 
-test('the five evenings are selectable only at the pad, with separate records and old replay names intact', () => {
-  assert.deepEqual(suppers.map(d=>d.radius),[185,190,195,200,205]);
+test('the eight evenings are selectable only at the pad, with separate records and old replay names intact', () => {
+  assert.deepEqual(suppers.map(d=>d.radius),[185,190,195,200,205,210,215,220]);
   assert.equal(takeRadius('Supper Run · +15%',BOUNDS),185);
   assert.equal(takeRadius('The Open Road · +10%',BOUNDS),145);
   assert.equal(takeRadius('Custom',BOUNDS),145);
@@ -34,7 +35,7 @@ test('the five evenings are selectable only at the pad, with separate records an
       const name=supperName(s.extra,n);
       assert(isHighwayTake(name));
       assert.equal(takeRadius(name,BOUNDS),radius);
-      s.setSupper(true,7);
+      s.setSupper(true,8);
       s.launch();
       s.setSupper(false,0);
       assert.equal(s.bounds,radius);
@@ -47,8 +48,8 @@ test('the five evenings are selectable only at the pad, with separate records an
       saveEscape(run,10+n,readRecords(run.slot));
       assert.equal(readRecords(run.slot).time,10+n);
     }
-    assert.equal(slots.size,10);
-    assert.equal(db.size,10);
+    assert.equal(slots.size,16);
+    assert.equal(db.size,16);
   } finally {
     if (saved===undefined) delete globalThis.localStorage;
     else globalThis.localStorage=saved;
@@ -154,5 +155,25 @@ test('3D aperture, arc endpoints, post centers and chart ticks share the scoring
       }
       assert(distance < 1e-4);
     }
+  }
+});
+
+test('each optional dessert can be collected in a successful escape at either mass',()=>{
+  for(const id of openIds) for(const n of suppers.keys()) {
+    const s=setup(n,id).launch();
+    assert(!s.interstate.treat);
+    const [first,on,third,off]=fastCues[s.extra].map(t=>Math.round(60*t));
+    // Move two burns and the release five frames earlier. The first
+    // burn and turn depend on which side of the exit has the treat.
+    const turn=on-(n%2 ? 0 : 5);
+    const burns=[first-(n===0 || n%2 ? 5 : 0),on-5,third-5];
+    for(let i=0;i<18*60 && s.mode==='flight';i++){
+      s.setThrust(i>=turn && i<off-5 ? 1:0);
+      if(burns.includes(i)) assert(s.boost());
+      s.step(1/60);
+    }
+    assert.equal(s.mode,'arrived');
+    assert(s.interstate.treat);
+    assert(!s.reset().interstate.treat);
   }
 });

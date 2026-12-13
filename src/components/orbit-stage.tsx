@@ -206,14 +206,21 @@ export function OrbitStage() {
       ) : null}
       {road?.ordering && <GuestCheck road={road} accept={()=>world()?.showOrder(false)} />}
       {road?.trip && <MarketHUD road={road} world={world()!} muted={hud.muted}/>}
-      <div className="hud" hidden={road?.ordering || !!road?.trip}>
+      {road?.visit && <section className="cat-visit" aria-label="Visiting Clementine">
+        {road.visit==="pet" && <>
+          <button className="btn btn-primary" onClick={()=>world()?.petCat()}>Pet again ♥</button>
+          {!road.delivered && <button className="btn" onClick={()=>world()?.boardShip()}>Board ship</button>}
+        </>}
+        <button className="btn" onClick={()=>world()?.endVisit()}>{road.visit==="board" ? "Skip" : road.delivered ? "Back to supper" : "Back"}</button>
+      </section>}
+      <div className="hud" hidden={road?.ordering || !!road?.trip || !!road?.visit}>
         <header className="top">
           <div className="brand">
             <span className="mark" aria-hidden="true">
               <i /><i /><i /><i />
             </span>
             <div>
-              <p className="eyebrow">{road ? "Orbital flight" : hud.needle || hud.home ? "Slingshot course" : "Orbital slingshot"}</p>
+              <p className="eyebrow">{supper ? "Eight Nights of Supper" : road ? "Orbital flight" : hud.needle || hud.home ? "Slingshot course" : "Orbital slingshot"}</p>
               <h1>Meridian Voyager</h1>
             </div>
           </div>
@@ -471,13 +478,14 @@ export function OrbitStage() {
               </button>
             </div>
           ) : null}
-          {road?.delivered && <SupperServed road={road} results={()=>world()?.bringSupper()}
+          {road?.delivered && <SupperServed road={road} pet={()=>world()?.petCat()} results={()=>world()?.bringSupper()}
             diner={()=>world()?.reset()} next={()=>world()?.nextSupper()} />}
           {road && editing && <section className="road-intro">
             {supper ? <>
-              <div className="mile">Night {road.night+1} · {suppers[road.night].meal}</div>
+              <div className="mile">Night {road.night+1} of {suppers.length} · {suppers[road.night].meal}</div>
               <div className="supper-title">
                 <h2>Supper Run</h2>
+                <button className="check-again pet-cat" onClick={()=>{setMixOpen(false);world()?.petCat()}}>Pet Clementine</button>
                 <button className="check-again" onClick={()=>{setMixOpen(false);world()?.showOrder(true)}}>Order</button>
               </div>
               <NightStrip road={road} choose={n=>world()?.setSupper(true,n)} />

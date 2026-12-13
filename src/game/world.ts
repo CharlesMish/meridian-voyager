@@ -1,3 +1,5 @@
+import { type Visit, boardDuration } from "./courier";
+import { makeTreat } from "./treat";
 import { Errand } from "./errand";
 import { makeMarket } from "./market";
 import { makeDiner } from "./diner";
@@ -83,6 +85,7 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 export type HudSnapshot = {
   road: null | {
     trip: ReturnType<Errand["snapshot"]> | null; returning: boolean; served: boolean;
+    visit: "pet"|"board"|null; treat: boolean; desserts: number;
     supper: boolean; delivered: boolean; ordering: boolean; night: number; stamps: number;
     radius: number; forecastAngle: number | null; mintSpeed: number | null;
     extra: number; reserve: number; pending: number; usingReserve: boolean; exitSpeed: number | null; docked: boolean; closeup: boolean; radio: boolean;
@@ -406,6 +409,10 @@ export class OrbitWorld {
   private forecastAngle: number | null = null;
   private ordering = true;
   private stamps = 0;
+  private visit: Visit|null = null;
+  private treat!:ReturnType<typeof makeTreat>;
+  private desserts=0;
+  private dessertKey="meridian.supper.dessert.v1";
   private orderKey = "meridian.supper.delivery.v1";
   private lastNightChosen = 0;
   private delivered = false;
@@ -534,6 +541,7 @@ export class OrbitWorld {
       const value = localStorage.getItem(this.orderKey);
       if (value != null && /^\d+$/.test(value) && Number(value) < (1<<suppers.length)) {
         this.stamps = Number(value);
+        this.desserts = Number(localStorage.getItem(this.dessertKey)) & this.stamps;
         this.ordering = false;
       }
     } catch { /* Play the whole run with an in-memory card. */ }
@@ -572,6 +580,8 @@ export class OrbitWorld {
     this.scene.add(this.coast.ring);
     this.diner = makeDiner(item => this.track(item));
     this.scene.add(this.diner.group);
+    this.treat = makeTreat(item=>this.track(item));
+    this.scene.add(this.treat.group);
     this.apronLight = new PointLight(0xffddc0, 0, 9);
     this.scene.add(this.apronLight);
     this.needleView = buildNeedleView(item => this.track(item));
@@ -624,7 +634,7 @@ export class OrbitWorld {
   }
 
   private saveCard() {
-    try { localStorage.setItem(this.orderKey,String(this.stamps)); } catch { /* Session only. */ }
+    try { localStorage.setItem(this.orderKey,String(this.stamps)); localStorage.setItem(this.dessertKey,String(this.desserts)); } catch { /* Session only. */ }
   }
 
   showOrder(open: boolean) {
@@ -637,6 +647,54 @@ export class OrbitWorld {
     if (!open) {
       this.saveCard();
       this.canvas.focus({ preventScroll:true });
+    }
+  }
+
+  petCat() {
+    if (!this.system.interstate?.supper || (this.system.mode!=="edit" && !this.delivered) || this.inTransit) return;
+    if (this.visit) {
+      if (this.visit.boarding===null && this.visit.rub>1.2) this.visit.rub=.67;
+      return;
+    }
+    this.visit={time:0,rub:0,boarding:null};
+    this.showDiner=this.snapView=this.hudForce=true;
+    this.closeup=this.ordering=false;
+    this.onBlur();
+    this.canvas.focus({preventScroll:true});
+    void this.sound.start().catch(()=>{});
+    this.pushHud();
+  }
+
+  boardShip() {
+    if (this.visit?.boarding!==null || this.delivered) return;
+    this.visit.boarding=0;
+    this.pushHud();
+  }
+
+  endVisit() {
+    this.visit=null;
+    this.snapView=this.hudForce=true;
+    this.hudCache.t=-1;
+    this.canvas.focus({preventScroll:true});
+    this.pushHud();
+  }
+
+  private visitDiner(dt:number) {
+    const v=this.visit!;
+    v.time+=dt;
+    if (v.boarding!==null) {
+      v.boarding+=dt;
+      if(v.boarding>=boardDuration)this.endVisit();
+      return;
+    }
+    v.rub+=dt;
+    // Answer the touch with the two upper notes from Interstate 8.
+    const sound=this.sound;
+    if (v.rub>=1.08 && v.rub-dt<1.08 && sound.ready && !this.capture) {
+      [59,66].forEach((pitch,i)=>sound._fm(sound.now()+.01+i*.12,pitch,{
+        index:.27,indexEnd:.04,attack:.04,decay:.83,drive:.05,cutoff:1700,
+        level:.075,pan:.14,dest:sound.out
+      }));
     }
   }
 
@@ -724,6 +782,7 @@ export class OrbitWorld {
     this.delivered = !this.delivered;
     if (this.delivered) {
       this.stamps |= 1 << this.system.interstate.night;
+      if (this.system.interstate.treat) this.desserts |= 1 << this.system.interstate.night;
       this.saveCard();
     }
     this.showDiner = this.snapView = this.hudForce = true;
@@ -808,6 +867,7 @@ export class OrbitWorld {
   }
 
   private clearCapture() {
+    this.visit=null;
     this.trip = null;
     this.inTransit = this.touchLift = false;
     window.clearTimeout(this.tailTimer);
@@ -1392,7 +1452,17 @@ export class OrbitWorld {
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (this.showingReplay) return;
+    if (this.visit) {
+      if (event.code==="Escape") this.endVisit();
+      if ((event.target as HTMLElement)?.closest("button")) return;
+      if (event.code==="Space" || event.code==="Enter") {
+        event.preventDefault();
+        if (!event.repeat) event.code==="Space" ? this.petCat() : this.boardShip();
+      }
+      return;
+    }
     if (this.inTransit) {
+      if (event.repeat && !this.keys.has(event.code)) return;
       if (event.code==="Escape") this.tripCommand("back");
       if (event.code==="Space" && (event.target as HTMLElement)?.closest("button")) return;
       if (["KeyA","KeyD","ArrowLeft","ArrowRight","Space"].includes(event.code)) {
@@ -1449,6 +1519,7 @@ export class OrbitWorld {
 
   private onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
+    if (this.visit) return this.petCat();
     void this.sound.start().catch(() => {});
     if (this.system.mode !== "edit" || this.system.isNeedle || this.system.isHome || this.system.interstate) return;
     const picked = this.pick(event);
@@ -1594,6 +1665,7 @@ export class OrbitWorld {
     const dt = Math.min(Math.max(this.timer.getDelta(), 0), 0.05);
     this.elapsed += dt;
     try {
+      if(this.visit) this.visitDiner(document.hidden ? 0 : dt);
       if (this.inTransit) return this.flyErrand(document.hidden ? 0 : dt);
       this.applyThrust();
       const events = dt > 0 ? this.system.step(dt) : [];
@@ -1644,11 +1716,12 @@ export class OrbitWorld {
         if (portal.group.visible) portal.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       });
       (this.ground.material as ShaderMaterial).uniforms.boundary.value = this.system.bounds;
+      this.treat.update(road && !road.treat && !this.docked && (this.system.mode==="flight" || this.system.mode==="edit") ? road.snack : null,this.elapsed);
       this.diner.group.visible = !!this.system.interstate?.extra;
       if (this.diner.group.visible) {
         this.apronLight.position.set(this.system.pad.x + 2, 3.7, this.system.pad.z + 3.5);
         this.diner.group.position.set(this.system.pad.x, 0, this.system.pad.z);
-        this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered, this.ordering, road?.night ?? 0);
+        this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered, this.ordering, road?.night ?? 0,this.visit,road?.treat);
       }
       if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.ground.visible = !this.docked;
@@ -2039,10 +2112,16 @@ export class OrbitWorld {
       this.camera.fov = 39;
       this.desiredLook.set(x - 5.6, .28, z);
       this.desiredPos.set(x - 5.6 + d * Math.sin(a), .28 + d * (.29 + .017 * Math.cos(this.elapsed * .33)), z + d * Math.cos(a));
-      if (this.ordering || this.delivered) {
-        const d = this.ordering ? Math.max(stacked ? 4.9 : 2.55, 3.12/this.camera.aspect) : Math.max(this.canvas.clientHeight < 540 ? 3.9 : 3.05, 3.4/this.camera.aspect);
+      if (this.visit) {
+        const b=this.visit.boarding??0;
+        const pan=MathUtils.smoothstep(b,0,1.49);
+        const d=Math.max(4.45,(this.delivered ? 4.62 : 4.11)/this.camera.aspect)+pan*5.1;
+        this.desiredLook.set(x-4.52+4.33*pan,1.18+.59*pan,z+2.32-2*pan);
+        this.desiredPos.set(x-3.36+5.43*pan,1.83+1.80*pan,z+2.32-2*pan+d);
+      } else if (this.ordering || this.delivered) {
+        const d = this.ordering ? Math.max(stacked ? 4.9 : 2.55, 3.12/this.camera.aspect) : Math.max(this.canvas.clientHeight < 540 ? 3.9 : 3.05, (this.system.interstate?.treat ? 4.16 : 3.4)/this.camera.aspect);
         const a = .32+.085*Math.sin(this.elapsed*.58);
-        this.desiredLook.set(x-3.79, 1.48, z+2.07);
+        this.desiredLook.set(x-(this.delivered && this.system.interstate?.treat ? 3.68 : 3.79), 1.48, z+2.07);
         this.desiredPos.set(x-3.75+d*Math.sin(a),1.43+d*.19,z+2.07+d*Math.cos(a));
       } else if (this.closeup) {
         const orbit = .89+.24*Math.sin(this.elapsed*.31);
@@ -2088,7 +2167,7 @@ export class OrbitWorld {
       this.desiredLook.set(rocket.x * 0.55 + planet.x * 0.45, 1.1, rocket.z * 0.55 + planet.z * 0.45);
     }
     // In overview the picture is centred in the space between the top and bottom HUD; other cameras use the whole screen.
-    const shiftTarget = this.delivered ? .17 : this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
+    const shiftTarget = this.visit ? .11 : this.delivered ? .17 : this.ordering ? (stacked ? .54 : 0) : mode === "overview" ? (this.hudCache.top + this.hudCache.bottom) / 2 : 0;
     this.viewShift = this.snapView ? shiftTarget : damp(this.viewShift, shiftTarget, 3.2, dt);
     const cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
     const left = this.ordering && !stacked ? -Math.min(cw*.232, 292) : 0;
@@ -2230,6 +2309,7 @@ export class OrbitWorld {
       road: run ? {
         trip:this.inTransit ? this.trip!.snapshot() : null, returning:!!this.trip, served:this.trip?.phase==="done",
         supper: run.supper, delivered: this.delivered, mintSpeed: run.mintSpeed,
+        visit:this.visit ? (this.visit.boarding===null ? "pet" : "board") : null, treat:run.treat, desserts:this.desserts,
         ordering: this.ordering, stamps:this.stamps, night:run.night,
         radius: this.system.bounds, forecastAngle:this.forecastAngle,
         phase: run.phase, clean: run.cleanBreak, cleanAhead: this.cleanAhead, forecastSpeed: this.forecastSpeed,

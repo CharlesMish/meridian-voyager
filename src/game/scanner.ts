@@ -5,7 +5,7 @@ import { gates } from "./needle";
 import { homeGates, gatePost, type HomeRun } from "./home-course";
 type Point = {x: number; z: number};
 type Forecast = {cleanBreak:boolean; end: string | null; points: Point[]; rings: (Point & {planet: number})[]};
-type Field = {bounds:number; interstate: {extra:number;phase:string} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
+type Field = {bounds:number; interstate: {extra:number;phase:string;snack?:Point & {r:number}|null;treat?:boolean} | null; pad:Point; rocket: Point & {heading: number}; planets: {type: string; radius: number}[]; planetPositions(): Point[]};
 
 export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: Forecast, trail: Point[], nextGate: number | null = null, ghost: number[][] = [], home: HomeRun | null = null, time = 0, rejoin = false) {
   const width = canvas.clientWidth;
@@ -90,6 +90,12 @@ export function drawScanner(canvas: HTMLCanvasElement, field: Field, forecast: F
     }
   }
   if (field.interstate) {
+    const packet=field.interstate.snack;
+    if (packet && !field.interstate.treat) {
+      ctx.save();ctx.translate(X(packet.x),X(packet.z));ctx.rotate(Math.PI/4);
+      ctx.fillStyle="#ff729e";ctx.fillRect(-3.1,-3.1,6.2,6.2);
+      ctx.lineWidth=1;ctx.strokeStyle="#fff4c6";ctx.strokeRect(-3,-3,6,6);ctx.restore();
+    }
     const aligned = forecast.end === "escaped";
     drawExit(ctx, center, center, field.bounds, scale, Math.max(2, width * .017), aligned);
     if (aligned || forecast.end === "lost") {

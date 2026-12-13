@@ -7,7 +7,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { buildRocketHull } from "./rocket-hull";
 import { suppers } from "./interstate";
-import type { Errand } from "./errand";
+import { tunnelSeconds, type Errand } from "./errand";
 
 type Own = <T extends {dispose(): void}>(item:T)=>T;
 const pi=Math.PI, tau=2*pi;
@@ -195,6 +195,8 @@ export function makeMarket(own:Own, diner:Group) {
   const cargo=tin.clone();
   ship.add(cargo);cargo.scale.setScalar(.415);cargo.position.set(.48,-.197,.05);cargo.rotation.y=.88;
   block(cargo,0,-.665,0,1.57,.14,1.33,navy,.06);
+  // A bracket for the moving pad and a second set of approach lamps on the ship.
+  const approachLights=[-1,1].map(s=>glow(scene,0,0,0,.68,.68,mint,.85));
   const guide=new Group();scene.add(guide);
   const bar=block(guide,0,0,0,2,.04,.085,cream);
   const posts=[-1,1].map(s=>block(guide,s,.13,0,.046,.32,.06,cream));
@@ -212,45 +214,57 @@ export function makeMarket(own:Own, diner:Group) {
     cam.left=-W/2;cam.right=W/2;cam.top=H/2;cam.bottom=-H/2;
     cam.position.set(0,12,48);cam.lookAt(0,3.35,0);cam.updateProjectionMatrix();
     const u=bg.uniforms;
-    u.clock.value=reduced?0:t;u.aspect.value=ratio;u.night.value=e.night;u.home.value=e.loaded?1:0;
+    u.clock.value=reduced?0:t;u.aspect.value=ratio;u.night.value=e.night*.71;u.home.value=e.loaded?1:0;
     u.hop.value=hop?1:0;
     shop.visible=pickup;home.visible=!hop&&!pickup;
+    home.position.x=2.4+e.pad;
     guide.visible=!hop&&phase!=='loaded';
     tin.visible=pickup;
     cargo.visible=home.visible;
     lamp.visible=home.visible;
-    shadow.visible=home.visible && Math.abs(e.x)<1.9;
+    shadow.visible=home.visible && Math.abs(e.dx)<1.9;
     const x=2.4+e.x, y=1.04+e.h, at=2.4+e.target;
-    const active=pickup ? e.beam : e.centered && e.slow;
+    const active=pickup ? e.beam : e.centered;
     const color=pigment(active?mint:gold);
+    const safeFall=e.vy>=-e.route.safe;
+    const lamps=pigment(!safeFall ? 0xff765c : Math.abs(e.slip)>e.route.drift ? gold : mint);
     const edge=pickup?1.25:e.route.width;
-    const gx=pickup?at:2.4,gy=pickup?.31:.54;
+    const gx=pickup?at:2.4+e.pad,gy=pickup?.31:.54;
     guide.position.set(gx,gy,.85);
-    bar.material=color;bar.scale.x=edge;
+    bar.material=pickup || !active ? color : lamps;bar.scale.x=edge;
+    approachLights.forEach((light,i)=>{
+      light.visible=home.visible;
+      light.position.set(gx+edge*(i?1:-1),gy+.28,.92);
+      light.material.color.copy(active ? lamps.color : color.color);
+      light.material.opacity=.72+.26*Math.sin(5*t);
+    });
     posts.forEach((p,i)=>{p.material=color;p.position.x=i?edge:-edge;});
     dash.forEach((m,i)=>{
-      m.material=color;m.position.set(x-gx,.15+.31*i,0);
+      m.material=pickup ? color : lamps;m.position.set(x-gx,.15+.31*i,0);
       m.visible=m.position.y<y-gy-.42;
     });
-    lamp.position.x=2.4;lamp.material.color.copy(color.color);
+    lamp.position.x=gx;lamp.material.color.copy(bar.material.color);
     shadow.position.x=x;
-    const loaded=phase==='loaded', k=loaded ? Math.min(1,e.t*1.39) : 0;
+    const loaded=phase==='loaded', k=e.lock*e.lock*(3-2*e.lock);
     dolly.position.x=at;
-    tin.position.set(at*(1-k)+x*k,1.15+.085*Math.sin(t*3)+k*(y-2.12),.13);
-    tin.scale.setScalar(1-.585*k);tin.rotation.z=.07*Math.sin(t*2)*(1-k);
+    tin.position.set(at*(1-k)+x*k,1.15+.085*Math.sin(t*3)*(1-k)+k*(y-1.91),.13+k*.32);
+    tin.scale.setScalar(1-.585*k);tin.rotation.z=.07*Math.sin(t*2)*(1-k)+.066*e.vx*k*(1-k);
     label.color.set(suppers[e.night].color);
     foodLight.material.opacity=.41+.1*Math.sin(3*t);
-    beam.visible=pickup;beam.position.set(x,(y+.3)*.5,0);beam.scale.y=y-.65;
-    beam.material.opacity=loaded?.4*(1-k):e.beam?.19+e.lock*.32:.049;
+    const beamBase=.3+(y-1.5)*k;
+    beam.visible=pickup;beam.position.set(x,(y+beamBase-.36)*.5,0);beam.scale.y=y-beamBase-.36;
+    beam.material.color.set(e.beam?mint:gold);
+    beam.material.opacity=loaded?0:e.beam?(e.lift?.42:.2):.067;
     ship.position.set(x,y,0);ship.scale.setScalar(1);
     ship.rotation.set(-.02,-.89,.051*e.vx,'ZXY');
     if(hop) {
-      const f=e.t/(phase==='outbound'?1.5:1.6);
-      ship.position.set(reduced?0:1.2*Math.sin(f*pi),3.35,0);
-      ship.rotation.set(.14,pi+.32,.25*Math.cos(f*pi));
-      ship.scale.setScalar(reduced?1:1.35-.97*f);
+      const f=e.t/tunnelSeconds;
+      const bank=reduced ? 0 : Math.sin(2.0*pi*f)*(phase==='outbound'?1:-1);
+      ship.position.set(1.34*bank,3.35+(reduced?0:.64*Math.cos(f*tau)),0);
+      ship.rotation.set(.23,pi+.24-.31*bank,.32*bank);
+      ship.scale.setScalar(reduced?1:1.52-1.14*f*f);
     }
-    exhaust.forEach(s=>{s.visible=!hop && phase!=='parked';s.material.opacity=e.lift?1:.44;s.scale.y=e.lift?2.1:1.1;});
+    exhaust.forEach(s=>{s.visible=!hop && phase!=='parked';s.material.opacity=e.lift?1:.44;s.scale.y=e.lift?2.1:1.1;s.material.color.copy(pickup ? color.color : lamps.color);});
     engine.update(t,hop,hop,0);
     renderer.render(scene,cam);
   }
