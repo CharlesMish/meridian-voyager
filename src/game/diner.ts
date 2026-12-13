@@ -192,7 +192,7 @@ export function makeDiner(own: Own) {
     g.setAttribute('color',new Float32BufferAttribute(rgb.splice(start),3));
     parent.add(new Mesh(g,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
   }
-  const ginger=0xfb963e, marmalade=0xca5223, white=0xfff3d6, pinkEar=0xffa189, chocolate=0x382036;
+  const ginger=0xebb37f, marmalade=0xb97647, white=0xfffaf0, pinkEar=0xf9b1a4, chocolate=0x382036;
   const offset=xyz.length;
   function soft(x:number,y:number,z:number,w:number,h:number,d:number,c:number,lit=true,tilt=0) {
     add(new SphereGeometry(1,24,16).scale(w,h,d).rotateZ(tilt),c,x,y,z,lit);
@@ -202,9 +202,10 @@ export function makeDiner(own: Own) {
     add(new TubeGeometry(path,14,width,6),col,0,0,0,false);
   }
   soft(0,.239,-.03,.247,.298,.21,ginger);
-  soft(0,.243,.125,.166,.213,.092,white);
+  // Her white bib wraps around both shoulders, leaving a buff saddle behind.
+  soft(0,.243,.084,.223,.236,.137,white);
   for(const s of [-1,1]) {
-    soft(s*.169,.183,.106,.069,.15,.081,ginger,true,s*.062);
+    soft(s*.169,.183,.106,.069,.15,.081,white,true,s*.062);
     soft(s*.167,.083,.157,.065,.08,.067,white);
     for(const i of [-1,0,1]) soft(s*.167+i*.049,.044,.193,.044,.049,.069-i*i*.014,white);
     for(const i of [-1,1])soft(s*.167+i*.024,.032,.249,.003,.016,.005,0xd79d68);
@@ -253,24 +254,30 @@ export function makeDiner(own: Own) {
   // markings follow her cheeks when she tips her head or leans into the bowl.
   const faceGeo=new SphereGeometry(1,112,76), fp=faceGeo.attributes.position;
   const faceColors:number[]=[];
-  const rim=new Color(0xffcc72), orange=new Color(ginger), stripe=new Color(marmalade), bib=new Color(white), blush=new Color(0xff8170);
+  const rim=new Color(0xffdfac), orange=new Color(ginger), stripe=new Color(marmalade), bib=new Color(white), blush=new Color(0xffac98);
   for(let i=0;i<fp.count;i++){
     const x=fp.getX(i),y=fp.getY(i),z=fp.getZ(i),a=Math.abs(x);
     const cheek=1+.087*Math.exp(-((y+.29)**2)/.085);
     fp.setXYZ(i,.317*x*cheek,.257*y,.254*z);
     const c=orange.clone();
     const blend=(v:number)=>Math.max(0,Math.min(1,v));
+    // Two fine, tapered stripes on either side of a slightly crooked blaze.
+    const brow=Math.abs(x-.021*Math.sin(6*y));
     const m=Math.min(...[0,1].map(j=>{
-      const t=(y-(.53+j*.116))/(1-(.53+j*.116));
-      return (Math.abs(a-j*(.267-.117*t))-.061*Math.sqrt(Math.max(0,t*4.2))+.035*t*t)*16+Math.max(0,-t)*10;
+      const t=blend((y-.37-.13*j)/(.63-.13*j));
+      const center=.12+.205*j-(.052+.064*j)*t;
+      return (Math.abs(brow-center)-(.039+.012*j)*Math.sin(t*2.55))*22+Math.max(0,.37+.13*j-y)*10;
     }));
     const tabby=Math.min(...[0,1].map(j=>
       (Math.abs(y-.14+j*.16-(a-.61)*(.42-j*.2))-.075*(a-.53)*2.9)*24+Math.max(0,.61-a)*9));
-    c.lerp(stripe,blend(.5-Math.min(m,tabby)));
+    c.lerp(stripe,.78*blend(.5-Math.min(m,tabby)));
+    // The white on the sides of her face starts just under her eyes.
+    const jaw=-.15+.14*a-.23*Math.max(0,-z);
+    c.lerp(bib,blend((jaw-y)*10+.5));
     if(z>0){
-      const b=.063+.46*Math.max(0,.12-y)**1.46+.065*Math.cos(y*7)*y;
-      c.lerp(bib,blend((b-a)*25+.5)*blend((.38-y)*4.2));
-      c.lerp(blush,.69*Math.exp(-((a-.644)**2*61+(y+.195)**2*95)));
+      const b=.045+.12*blend((.6-y)*1.8)+.11*Math.max(0,.2-y);
+      c.lerp(bib,blend((b-brow)*21+.5)*blend((.7-y)*6));
+      c.lerp(blush,.53*Math.exp(-((a-.644)**2*61+(y+.195)**2*95)));
     }
     const key=.53+.55*Math.max(0,.12*x+.77*y+.58*z);
     c.multiplyScalar(key);
@@ -288,7 +295,7 @@ export function makeDiner(own: Own) {
     }
     stroke([[0,-.071,.286],[.014*s,-.088,.286],[.037*s,-.093,.284],[.062*s,-.081,.282]],.0044,chocolate);
   }
-  soft(0,-.043,.281,.031,.018,.018,0xb54553);
+  soft(0,-.043,.281,.031,.018,.018,0xd57778);
   soft(-.008,-.037,.297,.009,.004,.003,0xffb897,false);
   stroke([[0,-.052,.285],[0,-.062,.285],[0,-.075,.286]],.004,chocolate);
   part(head,offset);

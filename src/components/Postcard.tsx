@@ -74,37 +74,41 @@ function printCard(special:boolean) {
   c.restore();
   title('G R E E T I N G S   F R O M   I N T E R S T A T E   8',323,94,'bold 18px sans-serif',teal,493);
   // Clementine's bib, collar and bell.
-  oval(860,623,210,217,'#e27a35');
-  oval(861,632,135,190,paper);
+  const fur='#efb575',mar='#c47b48',white='#fff8e8';
+  oval(860,623,210,217,'#d69259');
+  oval(861,632,193,201,white);
   rect(705,469,308,78,'#046370',37);rect(711,477,296,55,teal,27);
   oval(854,551,32,32,ink);oval(854,549,29,29,gold);oval(846,538,8,6,paper);
   line('M828 554 H880',ink,5);oval(854,560,5,7,ink);
   // Ears, blaze and stripe pattern.
   c.save();c.translate(851,338);c.rotate(.075);
-  const fur='#ff9f42',mar='#cf5d2e';
   for(const s of [-1,1]){
     c.save();c.scale(s,1);
     fill('M65 -121 Q178 -254 202 -223 Q225 -192 206 -30Z',fur);
-    fill('M103 -120 Q181 -204 186 -186 Q197 -168 189 -66Z','#ff8581');
+    fill('M103 -120 Q181 -204 186 -186 Q197 -168 189 -66Z','#f79887');
     c.restore();
   }
   oval(0,0,229,175,fur);
+  c.save();c.clip();
   for(const s of [-1,1]){
     c.save();c.scale(s,1);
-    fill('M33 -171 Q48 -73 80 -164 Q63 -170 33 -171 M221 -46 Q132 -24 228 -13Z M228 6 Q144 13 220 43Z',mar);
+    fill('M7 -179 Q9 -116 25 -68 Q33 -94 25 -179Z M41 -178 Q47 -111 75 -89 Q69 -134 64 -178Z M232 -53 Q126 -20 236 -25Z M232 -6 Q141 6 232 19Z',mar);
     c.restore();
   }
-  fill('M-23 -174 Q0 -38 23 -174Z',mar);
-  fill('M-19 8 Q0 -123 19 8 C30 33 105 11 121 79 Q130 130 87 159 Q0 192 -87 159 Q-130 130 -121 79 C-105 11 -30 33 -19 8',paper);
+  // The same narrow white blaze and broad cheeks as the diner model.
+  fill('M-236 9 C-166 22 -107 60 -55 28 C-19 8 -25 -48 4 -112 C16 -63 14 4 54 25 C105 53 166 24 236 7 V185 H-236Z',white);
+  c.restore();
   for(const s of [-1,1]){
     c.save();c.scale(s,1);
     if(special)line('M56 5 Q98 -46 136 3',ink,13);
     else {oval(95,-5,33,42,ink);oval(84,-21,10,12,paper);oval(106,10,4,5,gold);}
-    oval(144,49,32,15,'#ff796b');
+    oval(144,49,30,13,'#ffac97');
     line('M0 58 Q18 91 52 64',ink,8);
     for(let i=0;i<3;i++){
       oval(62+i*12,45+i%2*12,3,3,mar);
-      line('M98 '+(66+i*12)+' Q172 '+(59+i*24)+' 264 '+(26+i*42),paper,4);
+      const whisker='M98 '+(66+i*12)+' Q172 '+(59+i*24)+' 264 '+(26+i*42);
+      line(whisker,'#bd835448',6);
+      line(whisker,white,3);
     }
     c.restore();
   }
@@ -120,7 +124,7 @@ function printCard(special:boolean) {
   rect(30,602,1140,90,'#0e6676');rect(30,604,1140,9,teal);
   for(let i=0;i<24;i++)rect(30+i*48,631+(i%2)*26,48,26,'#0a4a5c');
   for(const x of [716,1003]){
-    oval(x,609,85,24,'#18344a');oval(x,594,73,47,paper);
+    oval(x,609,85,24,'#18344a');oval(x,594,73,47,white);
     for(const a of [-23,23])line('M'+(x+a)+' 633 q-5 -12 1 -24','#e7ac7f',6);
   }
   // One saucer of the nightly special.
