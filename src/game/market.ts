@@ -194,7 +194,13 @@ export function makeMarket(own:Own, diner:Group) {
   // The can clicks into a cradle below the cockpit for the return.
   const cargo=tin.clone();
   ship.add(cargo);cargo.scale.setScalar(.415);cargo.position.set(.48,-.197,.05);cargo.rotation.y=.88;
-  block(cargo,0,-.665,0,1.57,.14,1.33,navy,.06);
+  const cradle=new Group();ship.add(cradle)
+  block(cradle,0,-.314,0,.689,.056,.58,navy,.02)
+  block(cradle,0,-.321,.286,.646,.018,.018,gold)
+  for(const side of [-1,1])block(cradle,side*.323,-.202,0,.045,.211,.46,0xe79358,.015)
+  const latchGlow=glow(cradle,.284,-.177,.241,.44,.44,mint,.66)
+  const shock=[-1,1].map(side=>glow(scene,0,0,0,2.4,.42,0xffb15e,.72))
+
   // A bracket for the moving pad and a second set of approach lamps on the ship.
   const approachLights=[-1,1].map(s=>glow(scene,0,0,0,.68,.68,mint,.85));
   const guide=new Group();scene.add(guide);
@@ -206,7 +212,7 @@ export function makeMarket(own:Own, diner:Group) {
   const shadow=put(scene,new SphereGeometry(1,20,8),navy,0,.35,0);
   shadow.scale.set(1.37,.03,.62);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function render(renderer:WebGLRenderer,e:Errand) {
+  function render(renderer:WebGLRenderer,e:Errand,foley:import("./home-sound").HomeSound,showcase=false) {
     const phase=e.phase, t=e.time;
     const hop=phase==='outbound'||phase==='inbound', pickup=phase==='shop'||phase==='loaded';
     const ratio=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);
@@ -218,9 +224,10 @@ export function makeMarket(own:Own, diner:Group) {
     u.hop.value=hop?1:0;
     shop.visible=pickup;home.visible=!hop&&!pickup;
     home.position.x=2.4+e.pad;
-    guide.visible=!hop&&phase!=='loaded';
-    tin.visible=pickup;
-    cargo.visible=home.visible;
+    guide.visible=!hop&&phase!=='loaded'&&phase!=='parked';
+    tin.visible=phase==='shop';
+    cargo.visible=e.loaded;
+    cradle.visible=cargo.visible;
     lamp.visible=home.visible;
     shadow.visible=home.visible && Math.abs(e.dx)<1.9;
     const x=2.4+e.x, y=1.04+e.h, at=2.4+e.target;
@@ -265,7 +272,46 @@ export function makeMarket(own:Own, diner:Group) {
       ship.scale.setScalar(reduced?1:1.52-1.14*f*f);
     }
     exhaust.forEach(s=>{s.visible=!hop && phase!=='parked';s.material.opacity=e.lift?1:.44;s.scale.y=e.lift?2.1:1.1;s.material.color.copy(pickup ? color.color : lamps.color);});
+    const parked=phase==="parked",fall=e.phase==="landing";
+    const j=reduced?0:foley.kick*Math.exp(-foley.age*6.7);
+    const rattle=j*Math.sin(foley.age*42);
+    cradle.position.set(.443,-.432,.282);cradle.rotation.y=.88;
+    cargo.position.copy(cradle.position);cargo.position.y-=rattle*.058;
+    cargo.position.x+=rattle*.046*foley.tilt;
+    cargo.rotation.z=rattle*.27;cargo.rotation.x=.12*rattle;
+    latchGlow.material.opacity=.39+Math.min(1,j*1.8);
+    if(parked){
+      const u=e.t;
+      const squat=reduced?0:(.10+foley.touchSpeed*.12)*Math.sin(21*u)*Math.exp(-8.8*u);
+      ship.position.y-=squat;
+      ship.rotation.z=squat*.29;
+    }
+    shock.forEach((m,i)=>{m.visible=parked&&e.t<.56;m.position.set(x+(i?.57:-.57),.47,1);
+      m.material.opacity=.77*Math.exp(-6*e.t);m.scale.x=1.16+e.t*4.3})
     engine.update(t,hop,hop,0);
+    // Only the listening preview follows the cargo. Give the pilot the whole pad.
+    if(showcase&&e.auto&&!reduced){
+      const ease=(v:number)=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t)};
+      const mix=(a:number,b:number,k:number)=>a+(b-a)*k;
+      let height=H,cx=0,cy=3.35;
+      if(pickup){
+        const u=ease((e.lock-.03)/.97);
+        const v=ease(e.time/1.96);
+        height=mix(Math.max(16,23/ratio),Math.max(12,12/ratio),v);
+        height=mix(height,Math.max(6.75,6/ratio),u);
+        cx=mix(0,x-.33,v);
+        cy=mix(3.55,5.84,u);
+      }else if(hop){
+        height=Math.max(11.8+ease(e.t/3)*3.5,6/ratio);
+      }else if(fall||parked){
+        const k=parked?1:ease((e.t-.32)/3.15);
+        height=mix(Math.max(16,22/ratio),Math.max(6.65,7.75/ratio),k);
+        cx=mix(0,x-Math.min(.63,ratio*.66),k);
+        cy=mix(3.86,1.05+e.h*.81,k);
+      }
+      cam.right=height*ratio*.5;cam.left=-cam.right;cam.top=height*.5;cam.bottom=-cam.top;
+      cam.position.set(cx,cy+8.65,48);cam.lookAt(cx,cy,0);cam.updateProjectionMatrix()
+    }
     renderer.render(scene,cam);
   }
   return render;

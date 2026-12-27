@@ -18,6 +18,10 @@ class RingCounter extends MeridianOrbit {
   _fm() {}
   _voices() {}
   _expression() {}
+  _escapeMix() {} // The analysis clock has no output filter or gain nodes.
+  _cleanCoda() {}
+  _homeNote() {}
+  _noise() {}
   _pump() {}
   _launchCue() {}
   _crashCue() {}

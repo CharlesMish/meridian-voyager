@@ -1,5 +1,7 @@
 export type FlightFrame = {
   time: number;
+  beltTime?:number;
+  hail?:import("./signal").Hail;
   heading?: number;
   bank?: number; steer?: number; burning?: boolean;
   coast?: string;

@@ -19,9 +19,25 @@ Start at the asteroid diner. **Ship** brings the camera around the little red co
 * **Tone at 130** plays a sound the first time you reach 130. The **130 & out** badge appears on every successful escape that peaked at 130 or more, even with the tone off. Peak speed, speed at the mint ring, speed at the gold arc and time are separate records.
 * **Diner radio** plays a synthesized fingerpicked pattern near the station when the key is Gmaj7 / D6. It follows tempo, fades as you leave, and returns on a close flyby. The station appears on the scanner and in kept flights.
 
+### At the diner
+
+Choose **Pet Clementine** and pause for her purr. **Tour diner** opens six views of the building. Use **1** through **6** to change views, drag to look around, and press **H** to hide the controls or **P** for a postcard.
+
+The [jukebox](https://meridianvoyager.cmish.dev/#jukebox) starts off. Tap the cabinet or press **J** in the tour to hear selector 08. Walk through the views to hear the music through the windows and from the booths. **Play Voyager** returns to the game. The jukebox, **Radio spill** and **Diner radio** share one setting in this tab when session storage is available. The flight radio plays in the default Gmaj7 / D6 harmony.
+
+Open **Flight sounds** from the guest check or launchpad. Play an example on the left of a row and change its setting on the right. **Play the return trip** starts an autopilot preview at the market without earning a stamp. Switch between the full mix, effects or music. The preview ends at the counter. Stay a moment after the meow.
+
+| Sound set | What to listen for |
+| --- | --- |
+| Side B | The jukebox, a last plucked pitch as you fly beyond reception, softer strings as you leave a planet, the tin lid settling after two braking pulses and a coast, and one small bowl nudge at supper. |
+| Encounters | Purring, strings on close passes, the recharge click, an occasional shooting star during a quiet coast, the weightless moment after a fast pass, and the radio fading with distance. |
+| Window Seat | Boost and hull voices, the wormhole, Clementine’s greeting and an optional chime belt. The stones sit above and below the flight plane. Neither layer can collide with the ship. |
+
+Press **H** or choose **Hail** on the pad or in flight to flash the lamps and call out. Leave a little space for the answer.
+
 ### Eight Nights of Supper · Round trip
 
-On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Order** brings the guest check back. Choose **Supper Run** in Worlds to come back from another course. The older Open Road layouts remain available to the replay engine.
+On the first visit choose **To the launchpad** or press Enter, Space or Escape. **Flight sounds** opens the sound menu. Select **Guest check** there to read the order again. Choose **Supper Run** in Worlds to come back from another course. The older Open Road layouts remain available to the replay engine.
 
 Pick any night at the pad. Choose **Pet Clementine** for a visit at the counter, then **Board ship** to walk over to the rocket. Tap the scene or press Space to give her another scratch. Escape returns to the previous view. Launch always waits for you, and you can fly without visiting. Each night the exit moves five units farther away. The two planets on the right keep their elliptical drift. Both mass settings count toward one supper card and keep their own escape records.
 
@@ -153,6 +169,8 @@ node scripts/compare-maps.mjs
 
 ## Credits and license
 
-Created by Charles Mish with help from ChatGPT, Claude and Grok. The flight engine grew from a musical orbit experiment built around Meridian, Charles’s synthesizer. The game includes the version it uses in [the orbit kit](src/vendor/meridian-orbit-kit.js). For a look inside the diner, see [the scene](src/game/diner.ts), [the radio](src/game/diner-radio.js) and [Clementine’s postcards](src/components/Postcard.tsx).
+Created by Charles Mish with help from ChatGPT, Claude and Grok. The flight engine grew from a musical orbit experiment built around Meridian, Charles’s synthesizer. The game includes the version it uses in [the orbit kit](src/vendor/meridian-orbit-kit.js). For a look inside the diner, see [the building](src/game/night-shift.js), [the scene](src/game/diner.ts), [the radio](src/game/diner-radio.js) and [Clementine’s postcards](src/components/Postcard.tsx).
+
+The short effects in [the sound bank](src/game/audio) were generated with Sound and edited for Voyager. The jukebox uses the flight engine’s existing plucked radio part. The build embeds mono 24 kHz, 16-bit PCM WAVs in both editions.
 
 The [MIT License](LICENSE) covers the original code, music, artwork and assets in this repository, including the bundled Meridian code. It applies to the material included here only. Dependencies retain their own licenses. The build collects license notices in `dist/THIRD-PARTY.txt` and embeds them in the offline game and exported replays.

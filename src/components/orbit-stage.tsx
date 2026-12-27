@@ -1,3 +1,4 @@
+import {mixLabels} from "../game/cues"
 import { useEffect, useRef, useState } from "react";
 import { FlightReplay } from "./FlightReplay";
 import { loadFlight, saveFlight, type FlightTake } from "../game/flight-take";
@@ -90,6 +91,7 @@ export function OrbitStage() {
   const [target, setTarget] = useState(false);
   const [cues, setCues] = useState(false);
   const [line, setLine] = useState("off");
+  const [sounds,setSounds] = useState(false);
   const [mixOpen, setMixOpen] = useState(false);
   const [postcard,setPostcard]=useState(false);
   const [scanner, setScanner] = useState(true);
@@ -226,7 +228,17 @@ export function OrbitStage() {
           <p>{failed}</p>
         </div>
       ) : null}
-      {road?.ordering && <GuestCheck road={road} accept={()=>world()?.showOrder(false)} />}
+      {road?.ordering && <GuestCheck sounds={sounds} setSounds={setSounds} road={road} pet={()=>world()?.petCat()} cue={(i,c)=>world()?.hearCue(i,c)} hear={()=>world()?.previewHome()} mix={()=>world()?.changeMix()} accept={()=>world()?.showOrder(false)} />}
+      {road?.listen&&road.delivered&&!road.visit&&<section className="home-receipt" aria-label="Return trip preview">
+        <div><small>Interstate 8 Diner · Night {road.night+1}</small><h2>Home for supper</h2></div>
+        <footer>
+          <button className="btn" onClick={()=>{setSounds(true);world()?.leavePreview();world()?.showOrder(true)}}>Flight sounds</button>
+          <button className="btn" onClick={()=>world()?.petCat()}>Pet Clementine</button>
+          <button className="btn" onClick={()=>world()?.leavePreview()}>Launchpad</button>
+          <button className="btn" onClick={()=>world()?.changeMix()} title="Choose the next mix">{mixLabels[road.mix]} ↻</button>
+          <button className="btn btn-primary" onClick={()=>world()?.previewHome()}>Play again</button>
+        </footer>
+      </section>}
       {road?.trip && <MarketHUD road={road} world={world()!} muted={hud.muted}/>}
       {road?.visit && <section className="cat-visit" aria-label="Visiting Clementine">
         {road.visit==="pet" && <>
@@ -235,7 +247,7 @@ export function OrbitStage() {
         </>}
         <button className="btn" onClick={()=>world()?.endVisit()}>{road.visit==="board" ? "Skip" : road.delivered ? "Back to supper" : "Back"}</button>
       </section>}
-      <div className="hud" hidden={road?.ordering || !!road?.trip || !!road?.visit || !!road?.ending}>
+      <div className="hud" hidden={road?.listen||road?.ordering || !!road?.trip || !!road?.visit || !!road?.ending}>
         <header className="top">
           <div className="brand">
             <span className="mark" aria-hidden="true">
@@ -297,6 +309,7 @@ export function OrbitStage() {
           </div>
           </>}
           <div className="music" id="flight-mix" hidden={!!road && !mixOpen}>
+            {supper&&<button className="btn" type="button" aria-pressed={road.field} onClick={()=>world()?.toggleField()}>Chime belt</button>}
             <button type="button" className="btn" aria-pressed={hud.muted} onClick={() => world()?.toggleMute()}>
               {hud.muted ? "Unmute" : "Mute"}
             </button>
@@ -509,7 +522,7 @@ export function OrbitStage() {
               <div className="supper-title">
                 <h2>Supper Run</h2>
                 <button className="check-again pet-cat" onClick={()=>{setMixOpen(false);world()?.petCat()}}>Pet Clementine</button>
-                <button className="check-again" onClick={()=>{setMixOpen(false);world()?.showOrder(true)}}>Order</button>
+                <button className="check-again" onClick={()=>{setMixOpen(false);setSounds(true);world()?.showOrder(true)}}>Flight sounds</button>
               </div>
               <NightStrip road={road} choose={n=>world()?.setSupper(true,n)} />
               <p>North exit · Radius {road.radius} · {routes[road.night].name}</p>
@@ -529,6 +542,7 @@ export function OrbitStage() {
               </div>
               <label title="Sound a cue the first time your speed reaches 130. All escapes count."><input type="checkbox" checked={target}
                 onChange={e => { setTarget(e.target.checked); world()?.setSpeedGoal(e.target.checked); }} /> Tone at 130</label>
+              {supper&&<label className="belt-tick" title="The stones stay above and below your flight. A close pass adds a brighter jingle."><input type="checkbox" checked={road.field} onChange={()=>world()?.toggleField()} /> Chime belt</label>}
             </> : <div role="group" aria-label="Planet motion">
               <button className="btn" aria-pressed={!road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === interstateId))}>Fixed</button>
               <button className="btn" aria-pressed={road.moving} onClick={() => selectPreset(presets.findIndex(p => p.id === driftId))}>Drift</button>
@@ -560,6 +574,9 @@ export function OrbitStage() {
             </div>
           </div>}
           <div className="dock" hidden={road?.delivered}>
+            {supper && (flying || (editing&&road?.docked)) && <button type="button" className="btn hail" disabled={hud.waitingForReply} aria-label="Hail" aria-keyshortcuts="H" title={flying?"Flash the wing lamps and hail a shooting star":"Say hello to Clementine"} onClick={()=>world()?.hail()}>
+              <svg aria-hidden="true" viewBox="0 0 24 20" width="21" height="18"><path d="M5 7h4l7-4v14l-7-4H5ZM19 7q2 3 0 6M22 5q3 5 0 10" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" strokeLinecap="round"/><circle cx="4" cy="10" r="3.4" fill="currentColor"/></svg>
+              Hail <kbd>H</kbd></button>}
             {editing && supper && complete && <button type="button" className="btn switch-run"
               onClick={()=>setPostcard(true)}>★ {cardLabel}</button>}
             {editing ? (

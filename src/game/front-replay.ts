@@ -1,3 +1,5 @@
+import {makeField} from "./pebbles"
+import {lamps} from "./signal"
 import { makeDiner } from "./diner";
 import { takeRadius, isOpenTake, isHighwayTake } from "./interstate";
 import { BOUNDS } from "../vendor/meridian-orbit-kit.js";
@@ -52,6 +54,8 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
   const sun = new T.DirectionalLight(0xffebcc, 2.25); sun.position.copy(KEY_POS); scene.add(sun);
   const camera = new T.PerspectiveCamera(47, 1, 0.1, 1300);
   const ship = new T.Group(); const courier = buildRocketHull(ship, own); ship.scale.setScalar(1.28); scene.add(ship);
+  const lightUp=lamps(scene,ship,own)
+  const belt=take.frames.some(a=>a.beltTime!=null)?makeField(scene,own):null;
   const sphere = own(new T.SphereGeometry(1, 48, 32));
   const guide = own(new T.RingGeometry(0.937, 1.063, 128));
   const white = new T.Color(0xffffff);
@@ -174,6 +178,8 @@ export function makeFrontReplay(canvas: HTMLCanvasElement, take: FlightTake, siz
         });
         camera.lookAt(x,2.0,z);
       }
+      belt?.(mix(a.beltTime??time,b.beltTime??time),x,z,a.beltTime!=null,camera,angle);
+      lightUp(a.hail ? {...a.hail,age:a.hail.age+(time-a.time)}:undefined,camera.aspect);
       renderer.render(scene,camera);return a.notes;
     },
     dispose(){disposed=true;assets.forEach(item=>item.dispose());renderer.dispose();renderer.forceContextLoss();}
