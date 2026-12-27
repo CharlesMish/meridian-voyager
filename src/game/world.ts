@@ -1,8 +1,17 @@
+import {HomeSound} from './home-sound';
+import {Chimes} from './chime';
+import {makeField} from './pebbles';
+import {Signal} from "./hail"
+import {lamps} from "./signal"
 import { closingFrame, closingDuration, stampOrder } from "./closing";
 import { goodnight } from "./diner-radio";
 import { type Visit, boardDuration } from "./courier";
 import { makeTreat } from "./treat";
 import { Errand } from "./errand";
+import { Cabin,rows } from "./cabin";
+import { BowlMotion } from "./supper-events.js";
+import { click, porcelain } from "./side-b";
+import { RADIO, JUKEBOX, BOWL, loadSounds, saveSounds, setRadio } from "./sound-settings.js";
 import { makeMarket } from "./market";
 import { makeDiner } from "./diner";
 import { fullCard, supperName, suppers, supperSlot, lastNight, nextSupperNight, openIds, readRecords, saveEscape, type InterstateRun } from "./interstate";
@@ -86,6 +95,7 @@ export type CameraMode = "chase" | "overview" | "flyby" | "onboard";
 
 export type HudSnapshot = {
   road: null | {
+    listen:boolean;field:boolean;mix:number; sounds:number[];solo:number;
     ending: "playing"|"caption"|"card"|null;
     trip: ReturnType<Errand["snapshot"]> | null; returning: boolean; served: boolean;
     visit: "pet"|"board"|null; treat: boolean; desserts: number;
@@ -116,6 +126,7 @@ export type HudSnapshot = {
   speed: number;
   notes: number;
   audio: boolean;
+  waitingForReply?:boolean;
   selected: number | null;
   planet: null | { type: string; mass: number; rx: number; rz: number; bearing: number; period: number; kind: string };
   endPlanet: number | null;
@@ -429,6 +440,74 @@ export class OrbitWorld {
   private inTransit = false;
   private touchLift = false;
   private tripNote = 0;
+  private returningSound=new HomeSound();
+  private cabin=new Cabin()
+  private bowl = new BowlMotion();
+  private bowlPose(bite: number, age: number, served: boolean) {
+    const { cabin, sound } = this;
+    const solo = this.ordering && cabin.audition === BOWL;
+    const preview = solo ? sound.now() - cabin.until + rows[BOWL].length - .45 : null;
+    const enabled = !this.visit && !this.ending && !document.hidden && cabin.choices[BOWL] === 0;
+    const pose = this.bowl.update(served ? this.trip : null, age, bite, enabled, preview);
+    if (pose.contact && sound.ready && !(this.listen && this.returningSound.mode === 2)) {
+      const bus = this.returningSound.effects;
+      porcelain(bus ?? sound.out, 0, bus ? .84 : 1.5);
+    }
+    return pose;
+  }
+  private chimes=new Chimes()
+  hearCue(i:number,cycle=false){
+    if(!this.ordering || !rows[i])return
+    const c=this.cabin
+    if(cycle){
+      c.choices[i]=(c.choices[i]+1)%rows[i].modes.length
+      if (i === RADIO || i === JUKEBOX) {
+        this.system.radio = c.choices[i] === 0;
+        setRadio(c.choices, this.system.radio);
+      }
+      if(i===2){this.chimes.enabled=c.choices[2]===0;this.chimes.stop()}
+    }
+    if(this.muted)this.toggleMute()
+    if((!cycle&&c.audition===i)||(cycle&&rows[i].modes[c.choices[i]]==='Off')) {
+      c.stopDemo();
+      if (cycle && (i === RADIO || i === JUKEBOX) && this.sound.ready) click(this.sound.out, false);
+    }
+    else{void this.sound.start().catch(()=>{});c.auditionCue(this.sound,i)}
+    this.pushHud()
+  }
+  private returnOrder=false
+  private field!:ReturnType<typeof makeField>
+  private listen=false
+  private smile=-20
+  toggleField(){ this.chimes.enabled=!this.chimes.enabled;this.cabin.choices[2]=this.chimes.enabled?0:1;this.chimes.stop();this.pushHud(); }
+  changeMix(){ this.returningSound.change();this.pushHud(); }
+  previewHome(){
+    const run=this.system.interstate;
+    if(!run?.supper||this.system.mode!=="edit")return
+    this.onBlur();this.signal.stop();this.returningSound.stop();
+    this.cabin.stop();this.listen=true;this.delivered=this.ordering=this.closeup=false;
+    this.smile=-20;this.visit=null
+    this.showDiner=true;this.snapView=true;
+    this.canvas.focus({preventScroll:true})
+    void this.sound.start().catch(()=>{})
+    const snd=this.sound as any
+    if(snd.instrumentMix)snd.instrumentMix.gain.setTargetAtTime(0,snd.now(),.035)
+    this.diner.update(this.elapsed,true)
+    this.ferry ??= makeMarket(item=>this.track(item),this.diner.group)
+    this.trip=new Errand(run.night);
+    this.trip.switchTo('shop');this.trip.auto=true;
+    this.tripNote=0;this.inTransit=true;
+    this.pushHud()
+  }
+  leavePreview(){
+    if(!this.listen)return
+    this.cabin.stop();this.returningSound.stop()
+    const snd=this.sound as any
+    if(snd.instrumentMix)snd.instrumentMix.gain.setTargetAtTime(1,snd.now(),.12)
+    this.onBlur();this.listen=this.inTransit=this.delivered=this.ordering=false;
+    this.trip=null;this.smile=-20;this.showDiner=this.snapView=true
+    this.canvas.focus({preventScroll:true});this.pushHud()
+  }
   private aligned = false;
   private coast!: ReturnType<typeof makeCoastRing>;
   private forecastSpeed: number | null = null;
@@ -541,6 +620,16 @@ export class OrbitWorld {
   private tmp = new Color();
   private white = new Color(0xffffff);
 
+  private signal=new Signal()
+  private lighting!:ReturnType<typeof lamps>
+  private still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  hail(){
+    if(this.visit || this.ending || this.inTransit || this.ordering || this.delivered || this.showingReplay || !this.system.interstate?.supper)return
+    if(!this.docked && this.system.mode!=="flight")return
+    void this.sound.start().catch(()=>{})
+    this.cabin.night.stopStars();this.signal.play(this.sound,this.docked); this.hudForce=true
+    this.canvas.focus({preventScroll:true})
+  }
   constructor(canvas: HTMLCanvasElement, hooks: WorldHooks) {
     this.canvas = canvas;
     this.hooks = hooks;
@@ -555,6 +644,11 @@ export class OrbitWorld {
     } catch { /* Play the whole run with an in-memory card. */ }
     this.lastNightChosen = Math.max(0, nextSupperNight(this.stamps));
     this.system.setSupper(true, this.lastNightChosen);
+    if(location.hash==='#play')this.ordering=true
+    this.cabin.choices = loadSounds(rows);
+    this.system.radio = this.cabin.choices[RADIO] === 0;
+    this.chimes.enabled = this.cabin.choices[2] === 0;
+    window.addEventListener("pagehide",this.keepMenu);
     this.sound = new MeridianOrbit(this.system.music) as SoundLike;
     this.sound.on((e) => this.onSound(e));
 
@@ -586,7 +680,7 @@ export class OrbitWorld {
     this.scene.add(this.exit.group, ...this.passages.map(m => m.group));
     this.coast = makeCoastRing(item => this.track(item));
     this.scene.add(this.coast.ring);
-    this.diner = makeDiner(item => this.track(item));
+    this.diner = makeDiner(item => this.track(item), this.bowlPose.bind(this));
     this.scene.add(this.diner.group);
     this.treat = makeTreat(item=>this.track(item));
     this.scene.add(this.treat.group);
@@ -596,9 +690,11 @@ export class OrbitWorld {
     this.homeView = buildNeedleView(item => this.track(item), homeGates);
     this.scene.add(this.needleView.group, this.homeView.group);
     this.needleView.setGhost(this.needleBest?.line ?? []);
+    this.field=makeField(this.scene,item=>this.track(item));
     this.buildPlanets();
     this.buildPad();
     this.buildRocket();
+    this.lighting=lamps(this.scene,this.bank,asset=>this.track(asset))
     this.buildPreview();
     this.buildRibbon();
 
@@ -641,13 +737,15 @@ export class OrbitWorld {
     this.pushHud();
   }
 
+  private keepMenu = () => saveSounds(this.cabin.choices);
   private saveCard() {
     try { localStorage.setItem(this.orderKey,String(this.stamps)); localStorage.setItem(this.dessertKey,String(this.desserts)); } catch { /* Session only. */ }
   }
 
   showOrder(open: boolean) {
+    this.signal.stop()
     if (!this.system.interstate?.supper || this.system.mode !== "edit") return;
-    this.ordering = open;
+    this.cabin.stopDemo();this.ordering = open;
     this.showDiner = this.hudForce = true;
     this.closeup = false;
     this.snapView = open || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -659,28 +757,34 @@ export class OrbitWorld {
   }
 
   petCat() {
+    this.signal.stop()
     if (!this.system.interstate?.supper || (this.system.mode!=="edit" && !this.delivered) || this.inTransit) return;
     if (this.visit) {
-      if (this.visit.boarding===null && this.visit.rub>1.2) this.visit.rub=.67;
+      if (this.visit.boarding===null && this.visit.rub>1.2){this.visit.rub=.67;this.cabin.pet(this.sound)}
       return;
     }
+    this.returnOrder=this.ordering
+    this.cabin.stopDemo()
     this.visit={time:0,rub:0,boarding:null};
     this.showDiner=this.snapView=this.hudForce=true;
     this.closeup=this.ordering=false;
     this.onBlur();
     this.canvas.focus({preventScroll:true});
     void this.sound.start().catch(()=>{});
-    this.pushHud();
+    this.cabin.pet(this.sound);this.pushHud();
   }
 
   boardShip() {
     if (this.visit?.boarding!==null || this.delivered) return;
+    this.cabin.night.endPet();this.returnOrder=false
     this.visit.boarding=0;
     this.pushHud();
   }
 
   endVisit() {
+    this.cabin.night.endPet()
     this.visit=null;
+    if(this.returnOrder){this.ordering=true;this.returnOrder=false}
     this.snapView=this.hudForce=true;
     this.hudCache.t=-1;
     this.canvas.focus({preventScroll:true});
@@ -722,6 +826,7 @@ export class OrbitWorld {
   }
 
   visitMarket() {
+    this.signal.stop()
     const run = this.system.interstate;
     if (!run?.supper || !run.escaped || this.inTransit) return;
     if (this.trip?.phase === "done") return this.bringSupper();
@@ -741,7 +846,8 @@ export class OrbitWorld {
     if (!this.inTransit || !this.trip) return;
     const trip = this.trip;
     this.onBlur();
-    if (action === "back") this.inTransit = false;
+    if(action==="back"&&this.listen)return this.leavePreview()
+    if (action === "back"){this.inTransit = false;this.returningSound.stop()}
     if (action === "pilot") trip.auto = !trip.auto;
     if (action === "retry" || (trip.auto && action === "pilot")) trip.retry();
     this.canvas.focus({preventScroll:true});
@@ -752,7 +858,7 @@ export class OrbitWorld {
     const e = this.trip!;
     const held = (a:string,b:string) => Number(this.keys.has(a) || this.keys.has(b));
     const steer = this.touchThrust + held("KeyD","ArrowRight") - held("KeyA","ArrowLeft");
-    const prev = e.phase;
+    const prev = e.phase,oldLock=e.lock,oldVX=e.vx,oldVY=e.vy;
     e.step(dt,MathUtils.clamp(steer,-1,1),this.touchLift || this.keys.has("Space"));
     if (prev !== e.phase) {
       this.hudForce=true;
@@ -760,7 +866,9 @@ export class OrbitWorld {
     }
     // Keep the escape recording intact including its coda. The pickup and
     // landing use the same muted master after the outbound take has closed.
-    if (this.sound.ready && !this.capture && (prev!==e.phase || e.time>=this.tripNote)) {
+    const foley=this.returningSound;
+    if(this.sound.ready&&!this.capture&&dt>0)foley.update(this.sound,e,prev,dt,oldLock,oldVX,oldVY,this.cabin)
+    if (this.sound.ready && !this.capture && dt>0 && (prev!==e.phase || e.time>=this.tripNote)) {
       const sound=this.sound;
       const chord = e.phase==="loaded" ? [54,59,62,66] : e.phase==="parked" ? [43,50,59,66,71] :
         e.phase==="miss" ? [54,50] : [];
@@ -771,16 +879,18 @@ export class OrbitWorld {
       }
       chord.forEach((pitch,i)=>sound._fm(sound.now()+.01+i*.089,pitch,{
         index:.36,indexEnd:.08,attack:.035,decay:1.62,drive:.09,cutoff:1800,
-        level:chord.length===1 ? .076 : .114,pan:e.x*.045,dest:sound.out
+        level:chord.length===1 ? .076 : .114,pan:e.x*.045,dest:foley.music
       }));
     }
     if (e.phase==="done") {
       this.inTransit=false;
       this.onBlur();
+      this.smile=this.elapsed;
+      if(this.listen){this.delivered=true;this.snapView=true;this.showDiner=true;this.pushHud();return}
       this.bringSupper();
       return;
     }
-    this.ferry!(this.renderer,e);
+    this.ferry!(this.renderer,e,foley,this.listen);
     this.hudAcc+=dt;
     if(this.hudForce || this.hudAcc>=.05) this.pushHud();
   }
@@ -835,6 +945,7 @@ export class OrbitWorld {
   }
 
   inspectShip() {
+    this.signal.stop()
     this.delivered = false;
     this.closeup = !this.closeup;
     this.showDiner = this.hudForce = true;
@@ -842,6 +953,7 @@ export class OrbitWorld {
   }
 
   toggleDiner() {
+    this.signal.stop()
     this.delivered = false;
     this.closeup = false;
     this.showDiner = !this.showDiner;
@@ -855,6 +967,7 @@ export class OrbitWorld {
 
   toggleRadio() {
     this.system.radio = !this.system.radio;
+    setRadio(this.cabin.choices, this.system.radio);
     if (this.system.radio) void this.sound.start().catch(() => {});
     this.hudForce = true;
   }
@@ -876,6 +989,7 @@ export class OrbitWorld {
     this.endName = null;
     this.aligned = false;
     this.cleanRecord = false;
+    this.cabin.night.launch();
     this.system.launch();
     this.needleRecord = false;
     if (this.system.isNeedle) {
@@ -902,7 +1016,10 @@ export class OrbitWorld {
   private sampleCapture() {
     if (!this.capture) return;
     const run = this.system.interstate;
+    const hail=this.signal.frame(this.sound)??this.cabin.night.frame(this.sound.now())
     this.capture.frame({
+      ...(hail && !hail.home ? {hail}:{}),
+      ...(this.chimes.enabled&&run?.supper? {beltTime:this.system.t}:{}),
       ...(run?.extra ? { coast: run.phase } : {}),
       bank: this.bankAngle, steer: this.system.thrust, burning: this.system.boostState === "burning",
       x: this.system.rocket.x, z: this.system.rocket.z, heading: this.system.rocket.heading,
@@ -912,6 +1029,8 @@ export class OrbitWorld {
   }
 
   private clearCapture() {
+    this.signal.stop()
+    this.cabin.stop();this.returningSound.stop();this.chimes.stop();this.smile=-20;
     this.ending?.stop?.();
     this.ending = null;
     this.system.closing = false;
@@ -1036,7 +1155,10 @@ export class OrbitWorld {
   }
 
   boost() {
-    if (this.system.boost()) this.hudForce = true;
+    if (this.system.boost()) {
+      this.hudForce = true;
+      if(this.system.interstate?.supper)this.cabin.burn(this.sound)
+    }
   }
 
   setTouchThrust(v: number) {
@@ -1106,6 +1228,8 @@ export class OrbitWorld {
   }
 
   dispose() {
+    window.removeEventListener("pagehide",this.keepMenu)
+    this.signal.stop()
     this.clearCapture();
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
@@ -1499,6 +1623,11 @@ export class OrbitWorld {
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (this.showingReplay || (event.target as HTMLElement)?.closest("dialog")) return;
+    if(this.listen&&this.delivered&&!this.visit){
+      if(!event.repeat&&event.code==="Escape")this.leavePreview();
+      if(!event.repeat&&event.code==="KeyR")this.previewHome();
+      return
+    }
     if (this.ending) {
       if (!event.repeat && event.code==="Escape" && !this.closing?.card) {
         event.preventDefault();
@@ -1527,6 +1656,7 @@ export class OrbitWorld {
       return;
     }
     if (this.ordering) {
+      if ((event.target as HTMLElement)?.closest('button, a') && event.code !== "Escape") return;
       if (event.code === "Escape" || (!event.repeat && (event.code === "Enter" || event.code === "Space"))) {
         event.preventDefault();
         this.showOrder(false);
@@ -1539,6 +1669,10 @@ export class OrbitWorld {
     if (!field) void this.sound.start().catch(() => {});
     if (field) return;
     if (this.keyOverride) return;
+    if(event.code==="KeyH"&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+      if(!event.repeat)this.hail()
+      return
+    }
     this.keys.add(event.code);
     if (event.code === "Space") {
       event.preventDefault();
@@ -1740,7 +1874,14 @@ export class OrbitWorld {
           this.needleRecord = true;
         }
       }
-      this.sound.update(this.system, events);
+      ;(this.system as any).atCounter=this.ordering||!!this.visit||this.delivered
+      if(!this.listen)this.sound.update(this.system, events);
+      const fly=this.system.mode==="flight"&&!!this.system.interstate?.supper
+      const before=this.cabin.audition
+      this.cabin.advance(this.sound,this.system,events,this.signal)
+      if(before!==this.cabin.audition)this.hudForce=true
+      if(fly)this.chimes.update(this.sound,this.system)
+
       for (const event of events) {
         if (event.type === "ring" && this.sound.ctx?.state !== "running") this.lastNoteTime = this.system.t;
         if (event.type === "crash") {
@@ -1752,6 +1893,7 @@ export class OrbitWorld {
           this.endName = null;
         }
       }
+      if(this.system.mode!=="flight"&&this.system.mode!=="edit"&&this.signal.current)this.signal.stop()
       this.syncScheduled(dt);
       this.sampleCapture();
       const showPreview = !this.docked && (this.system.mode === "edit" || this.system.mode === "flight");
@@ -1773,12 +1915,18 @@ export class OrbitWorld {
       });
       (this.ground.material as ShaderMaterial).uniforms.boundary.value = this.system.bounds;
       this.treat.update(road && !road.treat && !this.docked && (this.system.mode==="flight" || this.system.mode==="edit") ? road.snack : null,this.elapsed);
+      const signal=this.signal.frame(this.sound)??this.cabin.night.frame(this.sound.now())
+      this.lighting(signal,this.camera.aspect)
       this.diner.group.visible = !!this.system.interstate?.extra;
       if (this.diner.group.visible) {
         this.apronLight.position.set(this.system.pad.x + 2, 3.7, this.system.pad.z + 3.5);
         this.diner.group.position.set(this.system.pad.x, 0, this.system.pad.z);
         this.diner.update(this.docked ? this.elapsed : this.system.t, this.docked, this.delivered || !!this.ending, this.ordering,
-          road?.night ?? 0, this.visit, this.ending ? this.desserts === fullCard : road?.treat, this.closing);
+          road?.night ?? 0, this.visit, this.ending ? this.desserts === fullCard : road?.treat, this.closing,
+          signal?.home ? signal.age - signal.wait : -20,
+          this.delivered ? this.elapsed - this.smile : -20, this.cabin.mouth(this.sound.now()),
+          (this.visit?.boarding === null && this.cabin.choices[5] === 0) ? this.visit.time :
+          this.cabin.audition === 5 ? rows[5].length + this.sound.now() - this.cabin.until : -20);
       }
       if (this.exit.group.visible) this.exit.update(this.elapsed, this.aligned || this.system.mode === "arrived");
       this.ground.visible = !this.docked;
@@ -1799,6 +1947,7 @@ export class OrbitWorld {
       if (preview) this.updatePreview(preview);
       else this.hidePreview();
       this.updateCamera(dt);
+      this.field(this.system.t,this.system.rocket.x,this.system.rocket.z,fly&&this.chimes.enabled,this.camera,MathUtils.degToRad(this.system.rocket.heading))
       this.starMat.uniforms.uTime.value = this.elapsed;
       this.renderer.render(this.scene, this.camera);
       if (this.system.mode !== this.lastMode) {
@@ -2199,6 +2348,15 @@ export class OrbitWorld {
         this.desiredLook.set(x-.34, 1.33, z);
         this.desiredPos.set(x-.34+distance*Math.sin(orbit),1.25+distance*(.31+.08*Math.sin(this.elapsed*.43)),z+distance*Math.cos(orbit));
       }
+      const call=this.signal.frame(this.sound)
+      if(call?.home&&!this.still&&!this.visit&&!this.ordering&&!end&&!this.delivered){
+        const age=call.age,ring=call.wait
+        const u=MathUtils.smootherstep(age,.08,ring+.056)*(1-MathUtils.smootherstep(age,ring+1.19,ring+2.53))
+        const d=Math.max(3.35,2.78/this.camera.aspect)
+        this.desiredLook.lerp(new Vector3(x-3.975,1.522,z+2.08),u)
+        this.desiredPos.lerp(new Vector3(x-3.975+.264*d,1.522+.182*d,z+2.08+.966*d),u)
+        if(u>0)this.snapView=true
+      }
       this.hudBounds(portrait);
     } else if (mode === "overview") {
       this.camera.fov = portrait ? 52 : 42;
@@ -2378,6 +2536,7 @@ export class OrbitWorld {
     const end = this.closing;
     return {
       road: run ? {
+        listen:this.listen,mix:this.returningSound.mode,field:this.chimes.enabled,sounds:[...this.cabin.choices],solo:this.cabin.audition,
         ending: !end ? null : end.card ? "card" : end.caption ? "caption" : "playing",
         trip:this.inTransit ? this.trip!.snapshot() : null, returning:!!this.trip, served:this.trip?.phase==="done",
         supper: run.supper, delivered: this.delivered, mintSpeed: run.mintSpeed,
@@ -2410,7 +2569,7 @@ export class OrbitWorld {
       time: this.system.t,
       speed: this.system.rocket.speed,
       notes: this.notes,
-      audio: this.sound.ready,
+      audio: this.sound.ready,waitingForReply:this.signal.busy(this.sound),
       selected: this.selected,
       planet: planet
         ? { type: planet.type, mass: planet.mass, rx: planet.path.rx || 0, rz: planet.path.rz ?? planet.path.rx ?? 0, bearing: planet.path.bearing ?? 0, period: planet.path.period || 0, kind: planet.path.kind || "fixed" }

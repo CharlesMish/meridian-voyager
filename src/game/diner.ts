@@ -1,3 +1,4 @@
+import {buildNightShift} from './night-shift.js';
 import type { closingFrame } from "./closing";
 import {makeCourier,type Visit} from "./courier";
 import {
@@ -14,7 +15,8 @@ const tau = Math.PI * 2;
 
 // The station lives entirely in the renderer. The mass, rings, audio and
 // predictions in the flight kit still belong to the same four bodies.
-export function makeDiner(own: Own) {
+type BowlPose = (bite: number, age: number, served: boolean) => {slide:number; dip:number};
+export function makeDiner(own: Own, bowlPose?: BowlPose) {
   const group = new Group();
   let seed = 807;
   function rand() { seed = (Math.imul(seed,1664525)+1013904223) >>> 0; return seed / 4294967296; }
@@ -96,88 +98,23 @@ export function makeDiner(own: Own) {
     if(Math.abs(x)<2.8 && z>0) continue;
     add(new IcosahedronGeometry(s,0).scale(1.1,.46+rand()*.62,.82).rotateY(a),[0x6a607b,0x413959,0x645773,0x827083][i%4],x,-.53-rand()*.35,z);
   }
-  // Rounded chrome shell, pink racing stripes and glowing shoebox windows.
-  const X=-7.9;
-  box(X,-.20,-.3,10.15,.43,5.65,dark,.20);
-  box(X,.055,-.3,9.96,.10,5.55,0x8c8594,.04);
-  box(X,.52,-.54,9.34,.85,4.24,0x547581,.26);
-  for (const y of [.25,.4,.55,.7,.85]) box(X,y,-.54,9.38,.055,4.29,y===.7?mint:chrome,.02,false);
-  box(X,.95,-.54,9.56,.14,4.46,0xff8164,.055,false);
-  const windowStart=rgb.length;
-  box(X,1.77,-.72,9.1,1.55,3.85,0xf0814b,.13,false);
-  box(X,1.63,-.6,8.96,1.20,3.81,0xffbb68,0,false);
-  const windowEnd=rgb.length;
-  box(X,1.16,-.38,8.92,.35,3.51,0x93434d);
-  for (let i=0;i<=8;i++) {
-    const x=-12.48+1.144*i;
-    box(x,1.76,1.54,.09,1.57,.12,dark);
-    box(x+.016,1.76,1.615,.037,1.57,.035,cream);
-    if (i%2===0 || i===7) continue;
-    rod(x,2.44,1.36,x,2.1,1.36,.017,dark);
-    bulb(x,2.09,1.38,.18,.097,.18,0xfffaab);
-    glow(x,2.09,1.75,1.27,.93,0xffb036,.6);
+  // The building is a separately exportable model. Keep the character, I-8
+  // marker, basalt island, rail mounts, treats and flight logic in the host.
+  const door = -5.02;
+  const stop = buildNightShift(own);
+  group.add(stop.group);
+  // Cooler basalt and a cast shadow beneath the cantilever. No change to
+  // collisions, routing, or the island's seeded mesh.
+  for (let j=0;j<xyz.length;j+=3) {
+    const x=xyz[j], y=xyz[j+1], z=xyz[j+2];
+    const k=Math.min(1,Math.max(0,(z-1.9)*.53));
+    const spill=Math.exp(-((z-3.18)**2)*1.2)*Math.max(0,1-((x+9)/5)**4);
+    const rim=Math.exp(-((Math.hypot(x,z)-3.39)**2)*2.5);
+    const b=.136+.305*k+.243*Math.min(1,Math.abs(y+.38));
+    rgb[j]  =rgb[j]*b+.068*spill;
+    rgb[j+1]=rgb[j+1]*(b+.021)+.016*spill+.084*rim;
+    rgb[j+2]=rgb[j+2]*(b+.10)+.019*spill+.077*rim+.009;
   }
-  for(let i=0;i<3;i++) {
-    const x=-11.38+i*2.285;
-    for(const dx of [-.78,.78]) box(x+dx,1.21,1.42,.33,.52,.22,0xa63144,.1);
-    box(x,1.16,1.44,.98,.061,.2,cream);
-    box(x,1.08,1.44,.075,.18,.1,dark);
-    box(x-.11,1.28,1.45,.085,.185,.085,0x9f3536);
-    box(x+.04,1.26,1.45,.086,.14,.085,0xf9ecd6);
-  }
-  for(let i=0;i<4;i++) box(-3.33,1.75,1.54-i*1.34,.10,1.63,.095,dark);
-  box(X,2.26,1.55,9.3,.065,.095,0x704152);
-  const door=-5.02;
-  box(door,1.27,1.7,1.2,2.4,.18,0x28344c);
-  box(door,1.27,1.82,1,2.26,.08,0x56a8a9);
-  box(door,1.59,1.88,.77,1.38,.04,0xffdf8c,.018,false);
-  box(door+.37,1,1.96,.045,.42,.08,dark);
-  for(let i=0;i<3;i++) box(door,-.12*i,2.57+.32*i,2.15,.15,.37,chrome);
-  box(X,2.57,-.53,10.1,.35,5.04,0x36324c,.16);
-  box(X,2.58,-.53,10.14,.08,5.08,mint,.036,false);
-  box(X,2.86,-.53,10.33,.29,5.28,0xc43847,.14);
-  box(X,2.91,-.53,10.36,.083,5.32,0xff836b,.04,false);
-  box(X,3.13,-.53,9.90,.35,4.99,0x6596a0,.17);
-  box(X,3.30,-.53,9.83,.11,4.93,0xfee3aa,.05);
-  for(let i=0;i<=28;i++) bulb(-12.72+.345*i,2.78,2.112,.044,.043,.046,cream);
-  glow(X,2.55,2.15,12,.58,0x38ffef,.65);
-  glow(X,1.33,2.17,12,3.8,0xff7733,.36);
-  glow(X,2.88,2.24,13,.86,0xff403b,.65);
-  // Roof pylon with a hand-lettered two-colour neon fascia.
-  for(const x of [-10.7,-6.7]) rod(x,3.25,0,x,5.35,0,.067,dark);
-  box(-8.7,4.62,0,7.37,2.03,.38,0x481f38,.18);
-  function fascia(closed:boolean) { return canvas(1536,448,p=>{
-    p.lineCap='round';p.lineJoin='round';
-    function tube(path:Path2D,c:string,w:number) {
-      for(const [blur,width,color] of [[49,w*2,c],[21,w,c],[5,w*.53,'#fffbdb']] as const){
-        p.shadowColor=c;p.shadowBlur=blur;p.lineWidth=width;p.strokeStyle=color;p.stroke(path);
-      }
-      p.shadowBlur=0;
-    }
-    const back=new Path2D(); back.roundRect(9,21,1518,406,79);
-    p.fillStyle='#1d2034';p.fill(back);
-    const rim=new Path2D();rim.roundRect(34,40,1468,366,57);tube(rim,'#00d8cd',10);
-    if (closed) {
-      // Crescent and hand-bent neon tubes on the same pylon as DINER.
-      tube(new Path2D('M193 112 C90 113 76 286 196 321 Q285 339 321 236 C238 282 142 204 193 112Z M289 111 V179 M255 145 H323'),'#ffe093',11);
-      tube(new Path2D('M491 157 C467 104 368 122 368 222 S463 343 491 289 M558 133 V316 H659 M778 128 C691 128 691 319 778 319 C864 319 864 128 778 128 M1027 151 C974 101 892 141 916 192 C930 220 1038 218 1034 270 C1031 324 953 334 913 296 M1219 133 H1105 V316 H1219 M1110 219 H1204 M1294 316 V133 H1336 C1448 133 1448 316 1336 316Z'),'#ff5570',14);
-      return;
-    }
-    const letters=new Path2D('M429 316 V133 H468 C578 133 578 316 468 316 Z M636 133 V316 M743 316 V133 L865 316 V133 M1084 133 H975 V316 H1084 M979 221 H1069 M1190 316 V133 H1261 C1349 133 1349 229 1261 229 H1190 M1251 229 L1329 316');
-    tube(letters,'#ff344b',17);
-    tube(new Path2D('M113 215 H283 Q273 302 231 302 H164 Q119 302 113 215 M280 230 C348 205 345 279 272 277 M99 325 H300 M170 177 C205 155 141 134 176 103 M226 177 C261 155 197 134 232 103'),'#ff9c32',10);
-  }); }
-  const neon=fascia(false);
-  let closedNeon:CanvasTexture|undefined;
-  const signMat=own(new MeshBasicMaterial({map:neon,transparent:true,toneMapped:false}));
-  const sign=new Mesh(own(new PlaneGeometry(7.44,2.18)),signMat);
-  sign.position.set(-8.7,4.62,.202); group.add(sign);
-  const pink=glow(-8.25,4.52,.42,10,3.9,0xff274f,.32);
-  // A radio mast and a highway shield beside the landing apron.
-  rod(-4.32,3,-1,-4.32,5.67,-1,.036,chrome);
-  for(let i=0;i<3;i++) rod(-4.9+i*.11,4.2+i*.4,-1,-3.74-i*.11,4.2+i*.4,-1,.026,chrome);
-  bulb(-4.32,5.69,-1,.065,.065,.065,red);
-  const beacon=glow(-4.32,5.69,-.95,.83,.83,red,.75);
   const shield=canvas(384,432,p=>{
     const badge=new Path2D('M24 45 Q105 74 192 27 Q276 74 360 45 Q406 320 192 410 Q-22 320 24 45');
     p.save();p.clip(badge);p.fillStyle='#193256';p.fillRect(0,0,384,432);
@@ -188,19 +125,9 @@ export function makeDiner(own: Own) {
   });
   rod(-1.1,-.45,-3.27,-1.1,3.38,-3.27,.069,chrome);
   rod(-1.13,.52,-3.27,-2.26,-.44,-3.27,.04,chrome);
-  const badge=new Mesh(own(new PlaneGeometry(1.7,1.91)),own(new MeshBasicMaterial({map:shield,alphaTest:.4,toneMapped:false,side:DoubleSide})));
+  const badge=new Mesh(own(new PlaneGeometry(1.7,1.91)),own(new MeshBasicMaterial({map:shield,alphaTest:.4,toneMapped:false,})));
   badge.position.set(-1.1,3.4,-3.17);badge.rotation.y=.18;group.add(badge);
-  // A small lit OPEN placard behind the door glass. It goes dark at last call.
-  const placard=new Mesh(own(new PlaneGeometry(.57,.214)),own(new MeshBasicMaterial({
-    map:canvas(320,120,p=>{
-      p.fillStyle='#1c2036';p.beginPath();p.roundRect(1,1,318,118,25);p.fill();
-      p.strokeStyle='#a2fff1';p.lineWidth=5;p.beginPath();p.roundRect(8,8,304,104,21);p.stroke();
-      p.textAlign='center';p.font='bold 78px sans-serif';p.fillStyle='#fffad5';p.shadowColor='#ff3467';p.shadowBlur=12;
-      p.fillText('OPEN',160,88);
-    }),toneMapped:false,transparent:true,
-  })));
-  placard.position.set(door,1.86,1.906);
-  group.add(placard);
+  const reverse=badge.clone();reverse.rotation.y+=Math.PI;group.add(reverse);
   // Clementine, watching the launch from the end of the counter.
   // Separate the pieces that move, keeping one draw call per moving part.
   const cat = new Group(), meal = new Group(), head = new Group(), eyes = new Group();
@@ -245,12 +172,16 @@ export function makeDiner(own: Own) {
   }
   add(new CylinderGeometry(.219,.217,.053,44),0x078886,0,.376,0);
   for (const y of [.349,.401]) tube(0,y,0,.217,.006,0x4fe0c8);
+  part(cat,offset)
+  const jingle=new Group();cat.add(jingle);jingle.position.set(0,.35,.222)
   add(new TorusGeometry(.021,.005,8,24),0xad612a,0,.346,.222);
   soft(0,.307,.224,.047,.047,.036,0xffb430);
   soft(0,.302,.224,.05,.005,.039,0xf49721);
   soft(-.012,.324,.257,.012,.007,.005,0xfff6bb,false);
   soft(0,.291,.258,.007,.007,.003,0x6d372e,false);
-  part(cat,offset);
+  part(jingle,offset);
+  jingle.children[0].position.set(0,-.35,-.222);
+  const glint=glow(0,0,0,.39,.39,0xffcb5b,0);jingle.add(glint);glint.position.set(0,-.042,.041)
   // Move the tail from its base, leaving its mittens on the counter.
   const swish=new Group();
   swish.position.set(-.192,.092,.005);cat.add(swish);
@@ -332,6 +263,10 @@ export function makeDiner(own: Own) {
   soft(-.008,-.037,.297,.009,.004,.003,0xffb897,false);
   stroke([[0,-.052,.285],[0,-.062,.285],[0,-.075,.286]],.004,chocolate);
   part(head,offset);
+  const meow=new Group()
+  soft(0,-.011,0,.028,.024,.0045,0x562335,false);
+  soft(0,-.022,.003,.019,.008,.0027,0xfa9182,false);
+  part(meow,offset);meow.position.set(0,-.091,.283);head.add(meow);
   // A pair of reflected diner lights in each eye and warm amber irises.
   for(const s of [-1,1]){
     const x=s*.134;
@@ -434,9 +369,6 @@ export function makeDiner(own: Own) {
   });
   const love=new Sprite(own(new SpriteMaterial({map:mark,transparent:true,toneMapped:false,depthWrite:false})));
   heart.add(love);
-  box(-3.85,.948,1.99,1.77,.1,1.053,chrome,.04);
-  box(-3.85,.941,2.52,1.71,.055,.031,mint,.013,false);
-  for(const x of [-4.32,-3.34]) rod(x,.93,2.34,x,.53,1.6,.035,chrome);
   // The launch surface sits on a steel deck above the rock.
   disc(0,-.13,0,3.02,.56,dark); disc(0,.17,0,2.94,.072,0x50617c);
   disc(0,.217,0,2.58,.042,0x252744); disc(0,.25,0,1.46,.04,0x131a32);
@@ -461,18 +393,12 @@ export function makeDiner(own: Own) {
     box(.44*s,.306,0,.29,.086,1.35,0x38465a,.032);
     box(.44*s,.57,0,.23,.11,1.31,0xd36248,.043);
   }
-  for(let i=0;i<8;i++) {
-    const x=-12.32+.9*i;
-    rod(x,.1,2.3,x,.62,2.3,.023,chrome);
-    bulb(x,.64,2.3,.056,.05,.056,cream);
-  }
-  rod(-12.32,.58,2.3,-6.02,.58,2.3,.03,chrome);
   // A scatter of smaller chips near the outer lip catches the window light.
   for(let i=0;i<205;i++) {
     const a = rand()*tau, r = .64+rand()*.27;
     const x=cx+9.9*r*Math.cos(a), z=cz+5.2*r*Math.sin(a);
     if(Math.abs(x)<2.65 || (Math.abs(x-door)<1.15 && z<3.64)) continue;
-    add(new IcosahedronGeometry(.03+rand()**2*.19,0).scale(1.15,.64,1).rotateY(a),[0x856577,0x514761,0x9e7783][i%3],x,-.375,z);
+    add(new IcosahedronGeometry(.03+rand()**2*.19,0).scale(1.15,.64,1).rotateY(a),[0x514157,0x35304e,0x60465e][i%3],x,-.375,z);
   }
   // A little lighted catwalk from the door to the pad.
   box(-3.48,.032,2.79,4.8,.13,.95,0x384459,.04);
@@ -483,18 +409,6 @@ export function makeDiner(own: Own) {
   const geo=own(new BufferGeometry());
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('color',new Float32BufferAttribute(rgb,3));
-  const windows=geo.getAttribute('color');
-  const litWindows=rgb.slice(windowStart,windowEnd);
-  const nightTint=[.15,.12,.34];
-  let lastDim=0;
-  function dimWindows(dim:number) {
-    if (lastDim===dim) return;
-    for(let i=0;i<litWindows.length;i++)
-      windows.array[windowStart+i]=litWindows[i]*(1-dim*(1-nightTint[i%3]));
-    windows.addUpdateRange(windowStart,litWindows.length);
-    windows.needsUpdate=true;
-    lastDim=dim;
-  }
   group.add(new Mesh(geo,own(new MeshBasicMaterial({vertexColors:true,toneMapped:false,side:DoubleSide}))));
   const debris=new Group(); group.add(debris);
   const pebble=own(new IcosahedronGeometry(1,0)),pebbleMat=own(new MeshBasicMaterial({color:0x595377}));
@@ -510,7 +424,7 @@ export function makeDiner(own: Own) {
   const pilot=makeCourier(own);
   group.add(pilot.root);
   pilot.root.visible=false;
-  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0, visit:Visit|null=null, dessert=false, end:ReturnType<typeof closingFrame>|null=null) {
+  function update(t:number, docked:boolean, delivered=false, ordering=false, night=0, visit:Visit|null=null, dessert=false, end:ReturnType<typeof closingFrame>|null=null, hello=-20,arrival=-20,mouth=0,purr=-20) {
     const pet=pilot.pose(t,visit);
     boots.visible=pilot.root.visible && pilot.root.position.y<.42;
     if (boots.visible) {
@@ -524,7 +438,17 @@ export function makeDiner(own: Own) {
     cat.scale.set(1,1-.235*curl+breath,1);
     haunch.position.set(-.17*curl,.02*curl,-.016*curl);
     haunch.scale.set(1+.28*curl,1+breath,1+.08*curl);
-    const bite = end ? end.bite : delivered && !visit ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0;
+    const home=delivered&&!visit&&!end&&arrival>=0&&arrival<1.3;
+    let bite = (1-mouth)*(end ? end.bite : home ? Math.min(1,Math.max(0,(arrival-.83)*2.13))*Math.pow(.5+.5*Math.cos(t*3.2),2) : delivered && !visit ? Math.pow(.5+.5*Math.cos(t*3.2),2) : 0);
+    // The tin stays where it was put. Only the bowl, food and contact shadow move.
+    const pose = bowlPose?.(bite, arrival, delivered);
+    const slide = .049 * (pose?.slide ?? 0);
+    bite = Math.max(bite, pose?.dip ?? 0);
+    dish.position.x = bowlShadow.position.x = -3.6 + slide;
+    dish.position.z = 2.236 + slide * .36;
+    bowlShadow.position.z = 2.23 + slide * .36;
+    supper.position.x = slide;
+    supper.position.z = slide * .36;
     const glance = ordering ? Math.pow(.5-.5*Math.cos(t*1.67),4) : 0;
     cat.rotation.y = visit ? -.31 : (delivered || ordering ? .32 : .54) + .09*Math.sin(t*.71);
     // Lean out over the saucer. A simple pivot would bury her muzzle in the bell.
@@ -539,6 +463,11 @@ export function makeDiner(own: Own) {
     head.rotation.z-=.29*curl;
     head.rotation.y+=.21*curl;
     head.rotation.x+=.158*tuck;
+    meow.visible=mouth>.012
+    meow.scale.set(.62+.42*mouth,.07+1.21*mouth,1)
+    head.rotation.x-=.17*mouth
+    head.rotation.z+=.079*mouth
+    head.position.y+=.035*mouth
     head.scale.y=1+.26*curl;
     eyes.scale.y=1-.94*Math.max(pet, Math.pow(Math.max(0,Math.cos(t*1.53+1.1)),128));
     eyes.scale.y*=1-.94*tuck;
@@ -572,15 +501,26 @@ export function makeDiner(own: Own) {
       heart.position.y+=hush*.14;
       love.scale.setScalar((.269+.021*Math.sin(6*t))*(1-hush));
     }
-    const flutter = Math.sin(3.4*t) + .4*Math.sin(13*t);
-    const flip=end?.flip??0;
-    placard.material.opacity=1-hush;
-    dimWindows(.44*hush+.56*flip);
-    if (end) closedNeon??=fascia(true);
-    signMat.map=flip<.5 ? neon : closedNeon!;
-    pink.material.opacity=(.29+.035*flutter)*Math.abs(1-2*flip);
-    signMat.opacity = (.976+.018*flutter)*Math.abs(1-2*flip);
-    beacon.material.opacity = .11+.88*Math.max(0,Math.cos(t*3.7))**12;
+    if(home)hello=arrival-.082;
+    const active=home||hello>-.45 && hello<2.07 && !visit && !end && !ordering && !delivered;
+    const nod=active?Math.exp(-(((hello-.32)/.42)**2)):0;
+    // Long, contented blink and slight rocking motion while the purr settles.
+    const relax=purr<0||purr>8.6?0:Math.sin(Math.PI*Math.min(1,Math.max(0,(purr-.82)/3.27)))**2
+    head.rotation.z+=.12*relax;head.position.y+=.009*relax*Math.sin(t*4.3)
+    swish.rotation.z+=relax*.19
+    const blink=active?Math.exp(-(((hello-.66)/.206)**2)):0;
+    head.rotation.z-=.32*nod;head.rotation.x-=.17*nod;
+    head.position.y+=.047*nod;
+    swish.rotation.z+=.67*nod;
+    jingle.rotation.z=active&&hello>0?.95*Math.sin(hello*19)*Math.exp(-hello*2.75):0
+    glint.material.opacity=active?1.1*Math.exp(-((hello-.16)**2)/.046):0;
+    if(blink>.50||relax>.75){closed.visible=true;eyes.visible=false}
+    else eyes.scale.y*=1-.91*Math.max(blink,relax);
+    if(active&&!home){
+      heart.visible=true;heart.position.set(-3.596,1.894+hello*.122,2.16)
+      love.scale.setScalar(.237*Math.max(0,Math.min(1,(hello-.17)*5,(1.57-hello)*3)))
+    }
+    stop.update(t, hush, end?.flip ?? 0, active ? hello : -20);
     debris.position.y=.17*Math.sin(t*.78);
     // The pilot climbs above the sign on departure. No scenery obscures
     // returning pilots, even in the low, forward-facing camera.

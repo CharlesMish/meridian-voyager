@@ -30,10 +30,10 @@ const options = {
 };
 await mkdir("dist/assets", { recursive: true });
 const offline = await build({
-  ...options, outfile: "voyager.js", write: false, loader: { ".webp": "dataurl" },
+  ...options, outfile: "voyager.js", write: false, loader: { ".webp": "dataurl", ".wav": "binary" },
 });
 await build({
-  ...options, outfile: "dist/assets/voyager.js", loader: { ".webp": "file" },
+  ...options, outfile: "dist/assets/voyager.js", loader: { ".webp": "file", ".wav": "binary" },
   assetNames: "[name]-[hash]", publicPath: "./assets",
 });
 

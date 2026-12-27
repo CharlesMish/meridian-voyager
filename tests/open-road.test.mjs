@@ -120,7 +120,11 @@ test('left off the pad, one safe skim gives two separate burns and a short escap
 test('radio follows distance, clock and key without playing queued notes on another course', () => {
   const notes = [], levels = [];
   const audio = {
-    ctx: {createGain: () => ({gain:{setTargetAtTime: v => levels.push(v)},connect(){}})},
+    ctx: {
+      createGain: () => ({gain:{setTargetAtTime: v => levels.push(v)},connect(){}}),
+      createBiquadFilter: () => ({frequency:{setTargetAtTime(){}},Q:{},connect(){return this}}),
+      createStereoPanner: () => ({pan:{setTargetAtTime(){}},connect(){return this}}),
+    },
     scale:'highway', secondsPerBeat:.5,
     _fm(t,n) { notes.push([t,n]); },
   };

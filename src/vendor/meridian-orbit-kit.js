@@ -2159,7 +2159,7 @@ var PLUCK = {
   bass: { grid: 8 }
   // a sub thump
 };
-function shaperCurve() {
+export function shaperCurve() {
   const n = 2048, k = 2.4, c = new Float32Array(n), norm = Math.tanh(k);
   for (let i = 0; i < n; i++) {
     const x = i / (n - 1) * 2 - 1;

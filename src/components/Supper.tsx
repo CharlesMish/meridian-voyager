@@ -1,3 +1,7 @@
+import {useState} from "react"
+import {rows} from "../game/cabin"
+import {BOWL} from "../game/sound-settings.js"
+import {mixLabels} from "../game/cues"
 import { suppers, fullCard, nextSupperNight } from "../game/interstate";
 import type { HudSnapshot, OrbitWorld } from "../game/world";
 
@@ -13,19 +17,72 @@ function Paw() {
   </svg>;
 }
 
-export function GuestCheck({road, accept}: {road:Road; accept:()=>void}) {
-  return <section className="counter" aria-label="Clementine’s order">
-    <div className="guest-check">
+export function GuestCheck({road,accept,hear,mix,cue,pet,sounds,setSounds}: {
+  sounds:boolean; setSounds:(open:boolean)=>void;
+  pet:()=>void;road:Road;accept:()=>void;hear:()=>void;mix:()=>void;cue:(i:number,cycle:boolean)=>void
+}) {
+  const [section, setSection] = useState(0);
+  const current = road.solo;
+  const stop = () => { if (current >= 0) cue(current, false); };
+  const jukebox = <a href="#jukebox" className="to-juke">
+    <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M4 24V13a10 10 0 0 1 20 0v11H4ZM7 23V13a7 7 0 0 1 14 0v10M7 17h14M11 20h6"/>
+      <circle cx="14" cy="12" r="2.3"/>
+    </svg>{sounds ? "Sit at the jukebox" : "Jukebox"} <span aria-hidden="true">↗</span>
+  </a>;
+  return <section className="counter" aria-label={sounds ? "Flight sounds" : "Clementine’s order"}>
+    <nav className="counter-tools" aria-label="Diner activities">
+       <button type="button" onClick={pet}><Paw/>Pet Clementine</button>
+       <a href="#diner">Tour diner <span aria-hidden="true">↗</span></a>
+    </nav>
+    {!sounds ? <div className="guest-check run-order">
       <div className="check-head"><Paw/> Interstate 8 Diner <Paw/></div>
       <div className="check-line">Guest check <b>Night {road.night+1} of {suppers.length}</b></div>
       <h1>Supper Run</h1>
-      <p>Clementine’s bowl is empty. Fly through the wormhole, pick up her tin and land back here. Catch the pink treat on the way out for dessert.</p>
+      <p>Clementine’s bowl is empty. Fly through the wormhole, pick up her tin and land back here. Catch the pink ring on the way out for dessert.</p>
       <div className="check-order">
         <span>1 ×</span> <strong>{suppers[road.night].meal}</strong>
         <em>To go</em>
       </div>
       <button type="button" onClick={accept}>To the launchpad <span aria-hidden="true">→</span></button>
-    </div>
+      <div className="check-tools">
+        <button type="button" onClick={()=>setSounds(true)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4"/></svg>
+          Flight sounds
+        </button>
+        {jukebox}
+      </div>
+    </div> : <div className="guest-check sound-order night-order">
+      <div className="check-head"><Paw/> Interstate 8 Diner <Paw/></div>
+      <div className="check-line"><button type="button" onClick={()=>{stop();setSounds(false)}}>← Guest check</button><b>Night {road.night+1} of {suppers.length}</b></div>
+      <h1>Flight sounds</h1>
+      <div className="menu-tabs" role="group" aria-label="Sound sets">
+        {["Side B","Encounters","Window Seat"].map((name,i)=>
+          <button key={name} type="button" aria-pressed={section===i}
+            onClick={()=>{if(section!==i)stop();setSection(i)}}>{name}</button>)}
+      </div>
+      <div className="flight-menu">
+      {rows.map((row,i)=>{
+          if(section !== (i >= BOWL ? 0 : i >= 5 ? 1 : 2))return null;
+          const mode=row.modes[road.sounds[i]],on=current===i;
+          return <div className={"flight-line"+(on?" solo":"")} key={row.name}>
+             <button type="button" className="ear" aria-label={(on?"Stop ":"Play ")+row.name} onClick={()=>cue(i,false)} title={row.desc}>
+               <i aria-hidden="true">{on?<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>:<svg viewBox="0 0 16 16"><path d="M5 3L13 8L5 13Z"/></svg>}</i>
+               {row.name}
+             </button>
+             <button className={"take"+(mode==="Off"?" off":"")} type="button" onClick={()=>cue(i,true)}
+                title={row.modes.join(" · ")} aria-label={row.name+" setting, "+mode+". Change setting."}>
+               {mode} <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m7 5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2"/></svg>
+             </button>
+          </div>
+      })}
+      {section===0 && jukebox}
+      </div>
+      <div role="status" className="cue-note">{current<0?"Play a sound on the left. Change it on the right.":rows[current].desc}</div>
+      <button className="supper-sample" type="button" onClick={hear}>Play the return trip <span aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M4 2L14 8L4 14Z"/></svg></span></button>
+      <div className="check-tools"><button type="button" onClick={mix} title="Cycle return trip mixes">{mixLabels[road.mix]} ↻</button>
+      <button type="button" onClick={accept}>To the launchpad →</button></div>
+    </div>}
   </section>;
 }
 
@@ -103,14 +160,15 @@ export function MarketHUD({road,world,muted}:{road:Road;world:OrbitWorld;muted:b
     "Tap "+counter+" to slow your drift." : "Hold Lift or Space sooner to brake.";
   return <section className="trip-hud" aria-label="Supper delivery">
     <div className="trip-nav">
-      <button className="btn" onClick={()=>world.tripCommand("back")}>Results</button>
-      <button className="btn" onClick={ev=>{world.toggleMute(); ev.currentTarget.blur();}}>{muted?"Unmute":"Mute"}</button>
+      <button className="btn" onClick={()=>world.tripCommand("back")}>{road.listen?"Launchpad":"Results"}</button>
+      <div className="trip-sound"><button type="button" className="btn" onClick={ev=>{world.changeMix();ev.currentTarget.blur()}}>{mixLabels[road.mix]} ↻</button>
+      <button className="btn" onClick={ev=>{world.toggleMute(); ev.currentTarget.blur();}}>{muted?"Unmute":"Mute"}</button></div>
     </div>
     <div className="trip-head">
       <div>Night {road.night+1} · {e.loaded ? meal : "Fish market"}</div>
       <h2 aria-live="polite">{title}</h2>
       {shop && <div className="beam-meter"><i style={{width:e.lock*100+"%"}}/></div>}
-      {(down||missed) && <div className="trip-gauges">
+      {(down||missed) && !(road.listen&&e.auto&&!missed) && <div className="trip-gauges">
         <span>Altitude {e.height.toFixed(1)}{e.mobile && " · Moving pad"}</span>
         <div className="landing-pair">
           <Gauge label="Descent" speed={Math.max(0,e.speed)} limit={e.limit}/>
